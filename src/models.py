@@ -180,7 +180,8 @@ def _resnet50_classifier(cfg: dict, name: str):
     img_h, img_w = cfg["image"]["target_size"]
     model_cfg = cfg.get("model", {})
     units = int(model_cfg.get("dense_units", 256))
-    dropout = float(model_cfg.get("dropout", 0.5))
+    # the configs use "dropout_rate" (same key as train.py)
+    dropout = float(model_cfg.get("dropout_rate", model_cfg.get("dropout", 0.5)))
     weights = model_cfg.get("weights", "imagenet")
 
     inputs = keras.Input(shape=(img_h, img_w, 3), name="image")
@@ -214,12 +215,15 @@ def build_model_c(cfg: dict, weights_from=None):
     ``weights_from`` can be a trained Model B (model or .keras path). Its weights are
     copied first so C fine-tunes on top of a classifier that already works, which is
     the usual way to fine-tune (a random head would send big gradients into conv5).
+    With train.py the same can be done from the config: ``model: init_from: models/model_b.keras``.
     Batch norm layers stay frozen.
     """
     from tensorflow import keras
 
     model = _resnet50_classifier(cfg, name="model_c_resnet50_finetune")
 
+    if weights_from is None:
+        weights_from = cfg.get("model", {}).get("init_from")
     if weights_from is not None:
         if isinstance(weights_from, (str, os.PathLike)):
             weights_from = keras.models.load_model(weights_from, compile=False)
