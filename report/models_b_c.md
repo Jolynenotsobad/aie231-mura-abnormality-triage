@@ -1,0 +1,113 @@
+# Models B and C (Model Architect, Checkpoint 3)
+
+Code: `src/models.py` (`build_model_b`, `build_model_c`, `compile_model`),
+`src/param_count.py`, `src/gradient_tape_step.py`, tests in `tests/test_models_bc.py`.
+
+## Architecture
+
+Both models use the same network:
+
+```
+input 224x224x3 (0-1, from data.py)
+-> Rescaling(255) -> Normalization(mean = ImageNet BGR means)   # = resnet50.preprocess_input for x-rays
+-> ResNet-50 base (ImageNet weights, include_top=False)          # output 7x7x2048
+-> GlobalAveragePooling2D                                         # 2048
+-> Dense(256, relu)
+-> Dropout(0.5)
+-> Dense(1, sigmoid)                                              # P(abnormal)
+```
+
+| | Model B | Model C |
+|---|---|---|
+| ResNet-50 base | fully frozen | conv5 stage unfrozen (conv layers only, batch norm stays frozen) |
+| trained layers | head only | conv5 + head |
+| learning rate | 1e-4 (`exp_resnet50_frozen.yaml`) | 1e-5 (`exp_resnet50_finetune.yaml`) |
+| start weights | ImageNet | ImageNet, or the trained Model B (`build_model_c(cfg, weights_from=...)`) |
+
+## Why these choices
+
+- **ResNet-50 (not VGG16):** the configs already use ResNet-50. It has fewer parameters than VGG16 with its FC layers and the skip connections + batch norm make it easier to fine-tune.
+- **Preprocessing inside the model:** data.py gives pixels in 0-1, but the ImageNet weights expect `x*255 - mean` (BGR). X-rays are grayscale (R = G = B) so the channel flip does nothing and Rescaling + Normalization give exactly the same input as `preprocess_input` (checked in the tests). No Lambda layer, so `predict.py` can load the saved model without custom code.
+- **GlobalAveragePooling instead of Flatten:** Flatten of 7x7x2048 = 100,352 features would need 100,353 x 256 = 25.7M weights in the next Dense layer. GAP gives 2048 features, so the head is only 524,801 parameters, which is much less likely to overfit ~26k training images.
+- **Dense(256) units:** reduces the 2048 ImageNet features to a smaller task-specific representation. 256 is enough for a binary decision and keeps the head small (2048 units would be 4.2M parameters).
+- **ReLU in the hidden layer:** does not saturate for positive inputs, so gradients don't vanish, and it is cheap. **Sigmoid at the output:** one output in [0, 1] that we read as P(abnormal), which is what the evaluation and predict.py use.
+- **Binary cross-entropy loss:** it is the negative log-likelihood of a Bernoulli output, so it is the matching loss for one sigmoid unit. The class weights from data.py (normal 0.84, abnormal 1.24) are passed so the 60/40 imbalance does not push the model towards "normal" (missing an abnormal x-ray is the worse error).
+- **Dropout 0.5:** the new Dense layer is the only part trained from scratch, so it is where overfitting happens. 0.5 is the usual value for fully connected layers. No dropout in the pretrained base.
+- **Frozen batch norm (`base(x, training=False)`):** with batch size 32, the batch statistics are noisy and would overwrite the ImageNet moving mean/variance. Keeping BN in inference mode also when conv5 is unfrozen is the standard way to fine-tune.
+- **Model C unfreezes only conv5 with lr 1e-5:** early stages learn generic edges and textures that transfer well; the last stage is the most ImageNet-specific, so that is the part worth adapting to x-rays. A small learning rate changes the pretrained weights slowly instead of destroying them. Starting C from the trained B is better because a random head would send large gradients into conv5 at the start.
+
+## Parameter count by hand
+
+Formulas: Conv2D `(kh*kw*C_in + 1)*C_out`, Dense `(n_in + 1)*n_out`,
+BatchNorm `4*C` (gamma, beta trainable + moving mean, moving var not trainable).
+Rescaling, Normalization (fixed mean), pooling, ReLU, Add, Dropout, ZeroPadding: 0.
+
+### Head (same in B and C)
+
+| layer | output shape | formula | my count | summary count |
+|---|---|---|---|---|
+| to_0_255 (Rescaling) | (None, 224, 224, 3) | 0 | 0 | 0 |
+| imagenet_mean (Normalization) | (None, 224, 224, 3) | 0 (fixed mean, no weights) | 0 | 0 |
+| resnet50 (base) | (None, 7, 7, 2048) | see below | 23,587,712 | 23,587,712 |
+| gap (GlobalAveragePooling2D) | (None, 2048) | 0 | 0 | 0 |
+| fc (Dense) | (None, 256) | (2048 + 1) * 256 | 524,544 | 524,544 |
+| dropout | (None, 256) | 0 | 0 | 0 |
+| abnormal_prob (Dense) | (None, 1) | (256 + 1) * 1 | 257 | 257 |
+| **total** | | | **24,112,513** | **24,112,513** |
+
+### ResNet-50 base
+
+A bottleneck block with input C_in, middle width m and output 4m has
+1x1 conv `(C_in+1)*m`, 3x3 conv `(9m+1)*m`, 1x1 conv `(m+1)*4m` and three BN layers `4m + 4m + 16m`.
+The first block of each stage also has the shortcut 1x1 conv `(C_in+1)*4m` + BN `16m`.
+
+| stage | blocks | first block (with shortcut) | each other block | stage total |
+|---|---|---|---|---|
+| conv1 | 7x7 conv + BN | (7*7*3+1)*64 + 4*64 = 9,472 + 256 | - | 9,728 |
+| conv2 (m=64, in 64) | 3 | 4,160 + 36,928 + 16,640 + 16,640 (convs) + 2,560 (BN) = 76,928 | 16,448 + 36,928 + 16,640 + 1,536 = 71,552 | 76,928 + 2*71,552 = 220,032 |
+| conv3 (m=128, in 256) | 4 | 32,896 + 147,584 + 66,048 + 131,584 + 5,120 = 383,232 | 65,664 + 147,584 + 66,048 + 3,072 = 282,368 | 383,232 + 3*282,368 = 1,230,336 |
+| conv4 (m=256, in 512) | 6 | 131,328 + 590,080 + 263,168 + 525,312 + 10,240 = 1,520,128 | 262,400 + 590,080 + 263,168 + 6,144 = 1,121,792 | 1,520,128 + 5*1,121,792 = 7,129,088 |
+| conv5 (m=512, in 1024) | 3 | 524,800 + 2,359,808 + 1,050,624 + 2,099,200 + 20,480 = 6,054,912 | 1,049,088 + 2,359,808 + 1,050,624 + 12,288 = 4,471,808 | 6,054,912 + 2*4,471,808 = 14,998,528 |
+| **total** | | | | **23,587,712** |
+
+All 108 layers with parameters were checked one by one with `python -m src.param_count --model b`
+(and `--model c`): the count from the formula equals `layer.count_params()` for every layer.
+
+### Trainable vs non-trainable
+
+| | total | trainable | non-trainable |
+|---|---|---|---|
+| Model B | 24,112,513 | 524,801 (head) | 23,587,712 (whole base) |
+| Model C | 24,112,513 | 15,478,273 = 14,953,472 (conv5 convs) + 524,801 (head) | 8,634,240 = conv1-conv4 (8,589,184) + conv5 BN (45,056) |
+
+Model A: run `python -m src.param_count --model-path <model_a.keras> --name model_a` when Model A is in the repo.
+
+## Manual training step with GradientTape
+
+`src/gradient_tape_step.py` does one training step by hand (forward pass in a `tf.GradientTape`,
+binary cross-entropy with class weights, `tape.gradient`, `optimizer.apply_gradients`) and repeats it
+on one fixed batch of 32 training x-rays with Model B (ImageNet weights, Adam lr 1e-3).
+If the step is correct, the loss on that batch has to go down.
+
+Run on Colab (CPU, about 10 s per step):
+
+```
+python -m src.gradient_tape_step --config configs/exp_resnet50_frozen.yaml --steps 15 --batch-size 32 --lr 1e-3
+```
+
+The batch is the first batch of the shuffled training split (32 images, 18 abnormal), no augmentation.
+Losses are in `experiments/gradient_tape/losses.csv`:
+
+| step | loss | step | loss | step | loss |
+|---|---|---|---|---|---|
+| 1 | 0.9993 | 6 | 0.2578 | 11 | 0.1908 |
+| 2 | 0.8771 | 7 | 0.2489 | 12 | 0.1006 |
+| 3 | 0.6002 | 8 | 0.1466 | 13 | 0.1298 |
+| 4 | 0.5598 | 9 | 0.1342 | 14 | 0.0735 |
+| 5 | 0.2930 | 10 | 0.1815 | 15 | 0.0744 |
+
+The loss goes from 0.9993 to 0.0744, so the manual step (gradients + update) works.
+It is not perfectly smooth (steps 10-11 and 13 go up a bit) because dropout is active with
+`training=True`, so every forward pass drops different units of the Dense layer.
+This is the model memorising one batch on purpose; it checks that the training step is
+correct, it says nothing about validation performance.
