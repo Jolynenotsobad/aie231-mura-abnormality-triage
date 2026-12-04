@@ -162,3 +162,51 @@ def test_configs_valid_yaml():
     ):
         cfg = load_config(name)
         assert "data" in cfg and "split" in cfg and "seed" in cfg
+def test_leakage_check_and_get_datasets():
+    """Verify explicit leakage detection and get_datasets class-weight behavior."""
+    import pytest
+    from src.data import get_datasets, verify_no_patient_leakage
+
+    clean_train = pd.DataFrame({"patient_id": ["p1", "p2"], "label": [0, 1]})
+    clean_val = pd.DataFrame({"patient_id": ["p3"], "label": [0]})
+    clean_test = pd.DataFrame({"patient_id": ["p4"], "label": [1]})
+    verify_no_patient_leakage(clean_train, clean_val, clean_test)
+
+    leaky_val = pd.DataFrame({"patient_id": ["p2"], "label": [1]})
+    with pytest.raises(ValueError, match="Patient leakage detected"):
+        verify_no_patient_leakage(clean_train, leaky_val, clean_test)
+
+    with tempfile.TemporaryDirectory() as tmp:
+        for pid, study_dir, val in [
+            ("patient00001", "study1_positive", 128),
+            ("patient00002", "study1_negative", 64),
+            ("patient00003", "study1_positive", 200),
+            ("patient00004", "study1_negative", 30),
+        ]:
+            img_dir = os.path.join(tmp, "MURA-v1.1", "train", "XR_WRIST", pid, study_dir)
+            os.makedirs(img_dir, exist_ok=True)
+            Image.new("L", (16, 16), color=val).save(os.path.join(img_dir, "image1.png"))
+
+        rel_paths = [
+            "MURA-v1.1/train/XR_WRIST/patient00001/study1_positive/image1.png",
+            "MURA-v1.1/train/XR_WRIST/patient00002/study1_negative/image1.png",
+            "MURA-v1.1/train/XR_WRIST/patient00003/study1_positive/image1.png",
+            "MURA-v1.1/train/XR_WRIST/patient00004/study1_negative/image1.png",
+        ]
+        csv_file = os.path.join(tmp, "MURA-v1.1", "train_image_paths.csv")
+        with open(csv_file, "w", encoding="utf-8") as f:
+            f.write("\n".join(rel_paths) + "\n")
+
+        cfg = load_config("configs/base.yaml")
+        cfg["data"]["root_dir"] = os.path.join(tmp, "MURA-v1.1")
+        cfg["data"]["train_image_paths"] = "train_image_paths.csv"
+        cfg["split"]["val_fraction"] = 0.25
+        cfg["split"]["test_fraction"] = 0.25
+        cfg["imbalance"]["use_class_weights"] = True
+
+        res_weighted = get_datasets(cfg, build_tf=False)
+        assert res_weighted["class_weights"] is not None
+
+        cfg["imbalance"]["use_class_weights"] = False
+        res_unweighted = get_datasets(cfg, build_tf=False)
+        assert res_unweighted["class_weights"] is None
