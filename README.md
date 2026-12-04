@@ -9,75 +9,87 @@
 
 ## Problem Statement
 
-A radiologist screening musculoskeletal X-rays needs automated triage assistance. This project builds a neural-network pipeline that classifies each radiograph as **Normal** or **Abnormal** (indicating a fracture, dislocation, or other pathology).
+Emergency clinicians and radiologists routinely review large queues of musculoskeletal X-ray studies where delayed recognition of fractures, dislocations, or hardware complications risks permanent functional impairment. This project frames musculoskeletal radiograph triage as a binary image classification task predicting whether a radiograph shows a **Normal (`0`)** or **Abnormal (`1`)** study. Because missed abnormalities (false negatives) delay urgent orthopedic treatment whereas false positives only trigger priority radiologist review, the clinical error cost is strongly asymmetric.
 
 | Aspect | Detail |
 |--------|--------|
-| **Input** | 224 × 224 × 3 RGB X-ray image |
-| **Output** | P(abnormal) ∈ [0, 1] via sigmoid |
-| **Loss** | Binary cross-entropy with class weights |
-| **Primary metric** | Cohen's Kappa (κ) — agreement adjusted for chance |
-| **Secondary metrics** | Recall (sensitivity), Macro-F1, AUC |
+| **Input** | `(224, 224, 3)` RGB X-ray image rescaled to `[0, 1]` |
+| **Output** | $P(\text{Abnormal} \mid x) \in [0, 1]$ via sigmoid |
+| **Loss** | Binary cross-entropy with training-only balanced class weights |
+| **Primary metric** | **Cohen's Kappa ($\kappa$)** — chance-corrected agreement under imbalance |
+| **Secondary metrics** | **Abnormal Recall (Sensitivity)**, **Macro-F1**, **ROC-AUC** |
 
-**Why κ and recall?** A missed abnormality (false negative) delays patient treatment — the costlier error. Kappa accounts for the class imbalance (61 % normal / 39 % abnormal), and high recall ensures abnormalities are caught.
+## Dataset Qualification (MURA v1.1)
 
-## Dataset
+**MURA v1.1** — Musculoskeletal Radiograph Abnormality Detection (Rajpurkar et al., 2017 · [Stanford ML Group](https://stanfordmlgroup.github.io/competitions/mura/)).
 
-**MURA v1.1** — Musculoskeletal Radiograph Abnormality Detection  
-Rajpurkar et al., 2017 · [Stanford ML Group](https://stanfordmlgroup.github.io/competitions/mura/)
+| Criterion | Project Requirement | MURA v1.1 Verification |
+|-----------|---------------------|------------------------|
+| **Size** | $\ge 5{,}000$ images | **40,005 PNG images** (36,808 train + 3,197 official valid) |
+| **Task difficulty** | Binary with clear imbalance | 59.6% Normal / 40.4% Abnormal (image level) across 7 body parts |
+| **Real-world mess** | Varying size/quality, imbalance | Mixed `L` (60%) & `RGB` (40%) modes, widths 89–512 px, aspect ratios 0.17–3.88, 4 intra-train byte duplicates |
+| **Not a toy** | Non-tutorial dataset | Stanford clinical musculoskeletal radiographs |
+| **Licence** | Academic use permitted | Stanford University Research Use Agreement (cited below) |
+| **Feasibility** | $< 30$ min/run on Colab GPU | 5-epoch runs fit comfortably under 30 min on Colab T4 |
 
-| Split | Studies | Images | Normal | Abnormal |
-|-------|---------|--------|--------|----------|
-| Train | 13,457 | 36,808 | 61.5 % | 38.5 % |
-| Valid | 1,199 | 3,197 | 55.1 % | 44.9 % |
+| Official Split | Studies | Images | Patients | Normal (Images) | Abnormal (Images) |
+|----------------|---------|--------|----------|-----------------|-------------------|
+| **Train** | 13,457 | 36,808 | 11,184 | 21,935 (59.59%) | 14,873 (40.41%) |
+| **Valid (External Benchmark)** | 1,199 | 3,197 | 783 | 1,667 (52.14%) | 1,530 (47.86%) |
 
-Seven upper-extremity body parts: Elbow, Finger, Forearm, Hand, Humerus, Shoulder, Wrist.
+Seven upper-extremity body parts: `XR_ELBOW`, `XR_FINGER`, `XR_FOREARM`, `XR_HAND`, `XR_HUMERUS`, `XR_SHOULDER`, `XR_WRIST`.  
+Internal patient-grouped stratified splits on cleaned `train` (`36,804` images after removing 4 byte-identical duplicates): **Train 70% (`25,773`) / Val 15% (`5,477`) / Test 15% (`5,554`, locked)**.
 
-## Results — Baselines (Checkpoint 2)
+## Results — Baselines (Checkpoint 2, Validation Split n = 5,477)
 
-| Model | Accuracy | Precision | Recall | F1 | Macro-F1 | κ |
-|-------|----------|-----------|--------|----|----------|---|
-| Majority class | ~0.615 | 0.000 | 0.000 | 0.000 | — | 0.000 |
-| Logistic regression | — | — | — | — | — | — |
+| Model | Accuracy | Normal Recall | Abnormal Recall | Precision | F1 (Abnormal) | Macro-F1 | $\kappa$ | ROC-AUC | Study $\kappa$ |
+|-------|----------|---------------|-----------------|-----------|---------------|----------|----------|---------|--------------|
+| `MajorityBaseline` | 0.5943 | 1.0000 | 0.0000 | 0.0000 | 0.0000 | 0.3728 | 0.0000 | 0.5000 | 0.0000 |
+| `LogisticBaseline_unweighted` | 0.5759 | 0.8037 | 0.2421 | 0.4571 | 0.3166 | 0.5045 | 0.0495 | 0.5415 | 0.0406 |
+| `LogisticBaseline_balanced` | 0.5348 | 0.5558 | **0.5041** | 0.4365 | 0.4678 | **0.5273** | **0.0584** | 0.5412 | **0.0808** |
 
-> *Full results will be populated after running the baseline evaluation.*  
-> *Neural network results (Models A–C) will be added in Checkpoint 3.*
+> Applying training-only `class_weight='balanced'` increases Abnormal Recall from **24.21% to 50.41%** (+26.20 pp) and raises Macro-F1 and $\kappa$. Linear pixel models remain near $\kappa < 0.10$, motivating spatial CNNs (Models A–C) in Milestone 3.
 
 ## Repository Structure
 
 ```
 aie231-mura-abnormality-triage/
-├── README.md                  ← this file
-├── requirements.txt           pinned package versions
-├── configs/                   YAML experiment configurations
-│   ├── base.yaml              shared defaults
-│   ├── exp_baseline.yaml      baseline evaluation
-│   ├── exp_custom_cnn.yaml    Model A — custom CNN
-│   ├── exp_resnet50_frozen.yaml   Model B — frozen ResNet-50
-│   └── exp_resnet50_finetune.yaml Model C — fine-tuned ResNet-50
+├── README.md
+├── requirements.txt
+├── pytest.ini
+├── configs/
+│   ├── base.yaml
+│   ├── exp_baseline.yaml
+│   ├── exp_custom_cnn.yaml          # Model A (Custom CNN)
+│   ├── exp_resnet50_frozen.yaml     # Model B (Frozen ResNet-50)
+│   └── exp_resnet50_finetune.yaml   # Model C (Fine-tuned ResNet-50)
 ├── data/
-│   └── README.md              download instructions (no raw data in git)
+│   ├── download_mura.py             # Download & integrity verification
+│   └── README.md
 ├── notebooks/
-│   ├── 01_eda.ipynb           exploratory data analysis
-│   └── 02_results.ipynb       final results & visualisations
+│   ├── 01_eda.ipynb                 # Executed EDA + baseline benchmark
+│   └── 02_results.ipynb
 ├── src/
 │   ├── __init__.py
-│   ├── data.py                loading, cleaning, splitting, preprocessing
-│   ├── models.py              baselines and neural architectures
-│   ├── train.py               training loop, callbacks, logging
-│   ├── evaluate.py            metrics, confusion matrix, ROC, error analysis
-│   └── predict.py             single-image inference pipeline
+│   ├── data.py                      # Leak-free splitting, cleaning, tf.data
+│   ├── models.py                    # Baselines + Models A, B, C
+│   ├── train.py                     # One-command training CLI
+│   ├── evaluate.py                  # Metrics, confusion matrix, ROC, errors
+│   └── predict.py                   # Single-image inference
+├── tests/
+│   └── test_pipeline.py
 ├── experiments/
-│   └── experiment_log.csv     run log (CSV)
-├── models/                    saved models (git-ignored)
+│   ├── experiment_log.csv           # Checkpoint 2 baseline log
+│   ├── baseline_results.csv
+│   └── *.png                        # Saved EDA & baseline plots
+├── models/
 ├── app/
-│   └── app.py                 Gradio demo application
-└── report/                    technical report and slides
+│   └── app.py
+└── report/
+    └── README.md
 ```
 
 ## Setup & Reproduction
-
-### 1. Clone and install
 
 ```bash
 git clone https://github.com/Jolynenotsobad/aie231-mura-abnormality-triage.git
@@ -85,44 +97,34 @@ cd aie231-mura-abnormality-triage
 pip install -r requirements.txt
 ```
 
-### 2. Download the dataset
-
-Download [MURA v1.1](https://www.kaggle.com/datasets/cjinny/mura-v11) and extract it into the `data/` directory:
-
-```
-data/MURA-v1.1/
-├── train/
-├── valid/
-├── train_image_paths.csv
-├── train_labeled_studies.csv
-├── valid_image_paths.csv
-└── valid_labeled_studies.csv
-```
-
-### 3. Run the EDA notebook
+Verify the local dataset (`MURA-v1.1` extracted under `data/` or set `MURA_DATA_DIR`):
 
 ```bash
-jupyter notebook notebooks/01_eda.ipynb
+python data/download_mura.py --verify --data-root data/MURA-v1.1
 ```
 
-### 4. Run baseline evaluation
+Run unit tests, Checkpoint 2 baselines, and Milestone 3 model training:
 
 ```bash
+pytest -v tests/
 python -m src.train --config configs/exp_baseline.yaml --baseline
+python -m src.train --config configs/exp_custom_cnn.yaml
+python -m src.train --config configs/exp_resnet50_frozen.yaml
+python -m src.train --config configs/exp_resnet50_finetune.yaml
 ```
 
 ## Team & Roles
 
-| Role | Work Package |
-|------|-------------|
-| 1. Tech Lead | Problem formulation, repo structure, integration, final model selection |
-| 2. Data Engineer | Data loading, cleaning, splitting, augmentation |
-| 3. Baseline & Analysis Engineer | EDA, baselines, Model A |
-| 4. Model Architect | Architecture design, Models B & C, regularisation |
-| 5. Experimentation Engineer | Hyperparameter tuning, experiment tracking |
-| 6. Evaluation & Deployment Engineer | Test-set evaluation, error analysis, inference pipeline, demo |
+| Role | Owner | Work Package |
+|------|-------|-------------|
+| 1. Tech Lead | `@Jolynenotsobad` | Problem formulation, repo structure, configs, `train.py`, PR merges, final results table |
+| 2. Data Engineer | `@xZiadBozu` | `src/data.py`, leak-free patient splits, augmentation, class-weight ablations |
+| 3. Baseline & Analysis Engineer | TBD | EDA notebook, baselines, Model A (`src/models.py`) |
+| 4. Model Architect | TBD | Models B & C (`src/models.py`), hand parameter counts, `tf.GradientTape` step |
+| 5. Experimentation Engineer | `Ahmed Abdelaziz` | `src/logger.py`, learning-curve plots, optimizer comparison runs |
+| 6. Evaluation & Deployment Engineer | `@abdelrahman77mohammad-ops` | `src/evaluate.py`, `src/predict.py`, error analysis, demo app |
 
-## Citation
+## Citation & Ethics
 
 ```bibtex
 @article{rajpurkar2017mura,
@@ -133,10 +135,4 @@ python -m src.train --config configs/exp_baseline.yaml --baseline
 }
 ```
 
-## Ethical Considerations
-
-This model is a **course project** and is **not a diagnostic tool**. It should not be used for clinical decision-making. The MURA dataset is de-identified and released for academic research under a Stanford University research use agreement.
-
-## Licence
-
-This project is for academic use only as part of the AIE231 course.
+This model is a **course project** and is **not a clinical diagnostic tool**.

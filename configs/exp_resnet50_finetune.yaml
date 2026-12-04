@@ -1,7 +1,7 @@
 # ──────────────────────────────────────────────────────────────
-# exp_resnet50_finetune.yaml — Fine-tuned ResNet-50 (Checkpoint 3)
+# exp_resnet50_finetune.yaml — Model C: Fine-tuned ResNet-50 (Milestone 3)
 # ──────────────────────────────────────────────────────────────
-# Placeholder — will be populated when Model C is implemented.
+# Run:  python -m src.train --config configs/exp_resnet50_finetune.yaml
 
 data:
   root_dir: "data/MURA-v1.1"
@@ -36,17 +36,25 @@ augmentation:
 
 training:
   batch_size: 32
-  epochs: 30
+  epochs: 5
   optimizer: "adam"
   learning_rate: 0.00001      # small LR for fine-tuning
   early_stopping:
     monitor: "val_loss"
-    patience: 7
+    patience: 3
     restore_best_weights: true
 
 model:
   name: "resnet50_finetune"
+  backbone: "resnet50"
   freeze_base: false
   unfreeze_from: "conv5_block1_1_conv"   # unfreeze last residual block
+  dropout_rate: 0.3
+  save_path: "models/model_c.keras"
+
+logging:
+  run_id: "model_c_default"
+  author: "team"
+  log_path: "experiments/log.csv"
 
 seed: 42

@@ -162,3 +162,18 @@ def test_configs_valid_yaml():
     ):
         cfg = load_config(name)
         assert "data" in cfg and "split" in cfg and "seed" in cfg
+        if name != "configs/base.yaml" and name != "configs/exp_baseline.yaml":
+            assert "model" in cfg and "name" in cfg["model"]
+            assert "save_path" in cfg["model"]
+            assert 1 <= int(cfg["training"]["epochs"]) <= 10
+
+
+def test_resolve_model_builder_raises_clear_error_when_missing():
+    """resolve_model_builder gives a clear NotImplementedError before Models A-C land."""
+    import pytest
+    from src.train import resolve_model_builder
+
+    with pytest.raises(NotImplementedError):
+        resolve_model_builder("custom_cnn")
+    with pytest.raises(ValueError):
+        resolve_model_builder("unknown_arch")

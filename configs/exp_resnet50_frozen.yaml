@@ -1,7 +1,7 @@
 # ──────────────────────────────────────────────────────────────
-# exp_resnet50_frozen.yaml — ResNet-50 frozen base (Checkpoint 3)
+# exp_resnet50_frozen.yaml — Model B: ResNet-50 frozen base (Milestone 3)
 # ──────────────────────────────────────────────────────────────
-# Placeholder — will be populated when Model B is implemented.
+# Run:  python -m src.train --config configs/exp_resnet50_frozen.yaml
 
 data:
   root_dir: "data/MURA-v1.1"
@@ -36,16 +36,24 @@ augmentation:
 
 training:
   batch_size: 32
-  epochs: 20
+  epochs: 5
   optimizer: "adam"
-  learning_rate: 0.0001
+  learning_rate: 0.0005
   early_stopping:
     monitor: "val_loss"
-    patience: 5
+    patience: 3
     restore_best_weights: true
 
 model:
   name: "resnet50_frozen"
+  backbone: "resnet50"
   freeze_base: true
+  dropout_rate: 0.3
+  save_path: "models/model_b.keras"
+
+logging:
+  run_id: "model_b_default"
+  author: "team"
+  log_path: "experiments/log.csv"
 
 seed: 42

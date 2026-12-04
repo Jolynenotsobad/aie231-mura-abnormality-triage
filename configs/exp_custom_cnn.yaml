@@ -1,7 +1,7 @@
 # ──────────────────────────────────────────────────────────────
-# exp_custom_cnn.yaml — Custom CNN from scratch (Checkpoint 3)
+# exp_custom_cnn.yaml — Model A: Custom CNN from scratch (Milestone 3)
 # ──────────────────────────────────────────────────────────────
-# Placeholder — will be populated when Model A is implemented.
+# Run:  python -m src.train --config configs/exp_custom_cnn.yaml
 
 data:
   root_dir: "data/MURA-v1.1"
@@ -36,16 +36,22 @@ augmentation:
 
 training:
   batch_size: 32
-  epochs: 30
+  epochs: 5
   optimizer: "adam"
   learning_rate: 0.001
   early_stopping:
     monitor: "val_loss"
-    patience: 5
+    patience: 3
     restore_best_weights: true
 
 model:
   name: "custom_cnn"
-  # Architecture details to be defined in Checkpoint 3
+  dropout_rate: 0.3
+  save_path: "models/model_a.keras"
+
+logging:
+  run_id: "model_a_default"
+  author: "team"
+  log_path: "experiments/log.csv"
 
 seed: 42
