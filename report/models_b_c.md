@@ -26,7 +26,7 @@ input 224x224x3 (0-1, from data.py)
 
 ## Why these choices
 
-- **ResNet-50 (not VGG16):** the configs already use ResNet-50. It has fewer parameters than VGG16 with its FC layers and the skip connections + batch norm make it easier to fine-tune.
+- **ResNet-50 (not VGG16):** the configs already use ResNet-50. Without the top it has more parameters than the VGG16 conv part (23.6M vs 14.7M), but it is more accurate on ImageNet (about 75% vs 71% top-1 in the Keras table) and the skip connections + batch norm make it easier to fine-tune.
 - **Preprocessing inside the model:** data.py gives pixels in 0-1, but the ImageNet weights expect `x*255 - mean` (BGR). X-rays are grayscale (R = G = B) so the channel flip does nothing and Rescaling + Normalization give exactly the same input as `preprocess_input` (checked in the tests). No Lambda layer, so `predict.py` can load the saved model without custom code.
 - **GlobalAveragePooling instead of Flatten:** Flatten of 7x7x2048 = 100,352 features would need 100,353 x 256 = 25.7M weights in the next Dense layer. GAP gives 2048 features, so the head is only 524,801 parameters, which is much less likely to overfit ~26k training images.
 - **Dense(256) units:** reduces the 2048 ImageNet features to a smaller task-specific representation. 256 is enough for a binary decision and keeps the head small (2048 units would be 4.2M parameters).
@@ -111,3 +111,29 @@ It is not perfectly smooth (steps 10-11 and 13 go up a bit) because dropout is a
 `training=True`, so every forward pass drops different units of the Dense layer.
 This is the model memorising one batch on purpose; it checks that the training step is
 correct, it says nothing about validation performance.
+
+## Training runs (validation split)
+
+Trained on Colab (T4 GPU) with the repo pipeline (`prepare_data`, `build_model_b` / `build_model_c`,
+`compile_model`), class weights, train-only augmentation, seed 42. Model C starts from the trained
+Model B weights. Both runs are in `experiments/experiment_log.csv` and the per-epoch curves are in
+`experiments/history/`. The saved models (`model_b.keras`, `model_c.keras`) are not in git
+(`models/` is ignored); they are passed to the evaluation separately.
+
+| | epochs | lr | trainable params | train time | val acc | val kappa | abnormal recall | normal recall | macro-F1 | val AUC |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Model B | 5 | 1e-4 | 524,801 | 38 min | 0.737 | 0.430 | 0.536 | 0.875 | 0.711 | 0.789 |
+| Model C | 3 | 1e-5 | 15,478,273 | 23 min | 0.776 | 0.524 | 0.651 | 0.861 | 0.761 | 0.826 |
+
+(baselines for comparison: logistic regression kappa 0.05-0.06, AUC 0.54.)
+
+- Unfreezing conv5 helps on almost every metric, most on abnormal recall (+11.5 points) and kappa (+0.09);
+  only normal recall drops a little (0.875 -> 0.861).
+  With a frozen base the ImageNet features are not specific enough for x-ray abnormalities.
+- Model B's val loss went from 0.567 to 0.531 by epoch 4 and was flat at epoch 5 (0.535), so the
+  frozen model is close to its limit; C gets more from 3 epochs of fine-tuning than B from 5.
+- Abnormal recall is still lower than normal recall at threshold 0.5 even with class weights.
+  For triage a lower threshold could be chosen on the validation set later.
+- Each epoch took about 7-9 min on Colab. B (forward pass only through the base) and C (backprop
+  through conv5) take almost the same time per step (~0.54 vs ~0.56 s), so the limit is the CPU input
+  pipeline (PNG decoding + augmentation in tf.data), not the GPU.
