@@ -142,3 +142,42 @@ class LogisticBaseline:
     @staticmethod
     def _flatten(X: np.ndarray) -> np.ndarray:
         return X.reshape(X.shape[0], -1) if X.ndim > 2 else X
+# ════════════════════════════════════════════════════════════
+#  NEURAL ARCHITECTURES  (Checkpoint 3)
+# ════════════════════════════════════════════════════════════
+
+
+def build_custom_cnn(
+    input_shape: tuple[int, int, int] = (224, 224, 3),
+    learning_rate: float = 1e-3,
+    dropout_rate: float = 0.4,
+):
+    """Build Model A: Custom CNN from scratch for binary X-ray triage."""
+    import tensorflow as tf
+
+    inputs = tf.keras.Input(shape=input_shape, name="xray_input")
+    x = inputs
+
+    for filters in (32, 64, 128, 256):
+        x = tf.keras.layers.Conv2D(filters, (3, 3), padding="same", use_bias=False)(x)
+        x = tf.keras.layers.BatchNormalization()(x)
+        x = tf.keras.layers.Activation("relu")(x)
+        x = tf.keras.layers.MaxPooling2D((2, 2))(x)
+
+    x = tf.keras.layers.GlobalAveragePooling2D()(x)
+    x = tf.keras.layers.Dropout(dropout_rate)(x)
+    x = tf.keras.layers.Dense(128, activation="relu")(x)
+    x = tf.keras.layers.Dropout(dropout_rate * 0.5)(x)
+    outputs = tf.keras.layers.Dense(1, activation="sigmoid", name="abnormal_prob")(x)
+
+    model = tf.keras.Model(inputs=inputs, outputs=outputs, name="ModelA_CustomCNN")
+    model.compile(
+        optimizer=tf.keras.optimizers.Adam(learning_rate=learning_rate),
+        loss="binary_crossentropy",
+        metrics=[
+            tf.keras.metrics.BinaryAccuracy(name="accuracy"),
+            tf.keras.metrics.AUC(name="auc"),
+            tf.keras.metrics.Recall(name="recall"),
+        ],
+    )
+    return model
