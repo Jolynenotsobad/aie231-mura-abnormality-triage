@@ -499,3 +499,48 @@ def prepare_data(
         )
 
     return result
+  
+# ───────────────────── leakage check & dataset helper ──────
+
+
+def verify_no_patient_leakage(
+    train_df: pd.DataFrame,
+    val_df: pd.DataFrame,
+    test_df: pd.DataFrame,
+) -> None:
+    """Raise ValueError if any patient_id appears across multiple splits."""
+    train_patients = set(train_df["patient_id"].dropna().unique())
+    val_patients = set(val_df["patient_id"].dropna().unique())
+    test_patients = set(test_df["patient_id"].dropna().unique())
+
+    overlap_tv = train_patients & val_patients
+    overlap_tt = train_patients & test_patients
+    overlap_vt = val_patients & test_patients
+
+    if overlap_tv or overlap_tt or overlap_vt:
+        raise ValueError(
+            "Patient leakage detected across splits! "
+            f"train∩val={len(overlap_tv)}, train∩test={len(overlap_tt)}, val∩test={len(overlap_vt)}"
+        )
+
+
+def get_datasets(
+    config: dict | str = "configs/base.yaml",
+    data_root: Optional[str] = None,
+    build_tf: bool = True,
+) -> dict:
+    """Entry point for loading prepared MURA splits, class weights, and datasets."""
+    cfg = load_config(config) if isinstance(config, str) else config
+    prepared = prepare_data(
+        cfg=cfg,
+        data_root=data_root,
+        build_tf=build_tf,
+    )
+    verify_no_patient_leakage(
+        prepared["train_df"],
+        prepared["val_df"],
+        prepared["test_df"],
+    )
+    if not cfg.get("imbalance", {}).get("use_class_weights", True):
+        prepared["class_weights"] = None
+    return prepared
