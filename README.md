@@ -40,15 +40,19 @@ Emergency clinicians and radiologists routinely review large queues of musculosk
 Seven upper-extremity body parts: `XR_ELBOW`, `XR_FINGER`, `XR_FOREARM`, `XR_HAND`, `XR_HUMERUS`, `XR_SHOULDER`, `XR_WRIST`.  
 Internal patient-grouped stratified splits on cleaned `train` (`36,804` images after removing 4 byte-identical duplicates): **Train 70% (`25,773`) / Val 15% (`5,477`) / Test 15% (`5,554`, locked)**.
 
-## Results — Baselines (Checkpoint 2, Validation Split n = 5,477)
+## Results — Validation Split (n = 5,477 images, Patient-Grouped)
 
-| Model | Accuracy | Normal Recall | Abnormal Recall | Precision | F1 (Abnormal) | Macro-F1 | $\kappa$ | ROC-AUC | Study $\kappa$ |
-|-------|----------|---------------|-----------------|-----------|---------------|----------|----------|---------|--------------|
-| `MajorityBaseline` | 0.5943 | 1.0000 | 0.0000 | 0.0000 | 0.0000 | 0.3728 | 0.0000 | 0.5000 | 0.0000 |
-| `LogisticBaseline_unweighted` | 0.5759 | 0.8037 | 0.2421 | 0.4571 | 0.3166 | 0.5045 | 0.0495 | 0.5415 | 0.0406 |
-| `LogisticBaseline_balanced` | 0.5348 | 0.5558 | **0.5041** | 0.4365 | 0.4678 | **0.5273** | **0.0584** | 0.5412 | **0.0808** |
+| Model | Params | Accuracy | Normal Recall | Abnormal Recall | Precision | F1 | Macro-F1 | $\kappa$ | ROC-AUC | Study $\kappa$ |
+|-------|--------|----------|---------------|-----------------|-----------|----|----------|----------|---------|--------------|
+| `MajorityBaseline` | 0 | 0.5943 | 1.0000 | 0.0000 | 0.0000 | 0.0000 | 0.3728 | 0.0000 | 0.5000 | 0.0000 |
+| `LogisticBaseline_unweighted` | 4,097 | 0.5759 | 0.8037 | 0.2421 | 0.4571 | 0.3166 | 0.5045 | 0.0495 | 0.5415 | 0.0406 |
+| `LogisticBaseline_balanced` | 4,097 | 0.5348 | 0.5558 | 0.5041 | 0.4365 | 0.4678 | 0.5273 | 0.0584 | 0.5412 | 0.0808 |
+| **Model B (`ResNet-50 frozen`)** | 24.11M | 0.7374 | 0.8750 | 0.5360 | 0.7453 | 0.6236 | 0.7110 | 0.4301 | 0.7893 | 0.4860 |
+| **Model C (`ResNet-50 conv5 fine-tuned`)** | 24.11M | **0.7756** | 0.8608 | **0.6508** | **0.7615** | **0.7018** | **0.7610** | **0.5237** | **0.8263** | **0.5760** |
 
-> Applying training-only `class_weight='balanced'` increases Abnormal Recall from **24.21% to 50.41%** (+26.20 pp) and raises Macro-F1 and $\kappa$. Linear pixel models remain near $\kappa < 0.10$, motivating spatial CNNs (Models A–C) in Milestone 3.
+> - Applying training-only `class_weight='balanced'` on the linear baseline increases Abnormal Recall from **24.21% to 50.41%** (+26.20 pp).
+> - Moving from linear pixels to ResNet-50 transfer learning raises Cohen's $\kappa$ from **0.0584 to 0.4301** (Model B) and **0.5237** (Model C, study-level $\kappa = 0.5760$).
+> - *Model A (Custom CNN) results will be added once PR #2 is finalized.*
 
 ## Repository Structure
 
@@ -72,21 +76,28 @@ aie231-mura-abnormality-triage/
 ├── src/
 │   ├── __init__.py
 │   ├── data.py                      # Leak-free splitting, cleaning, tf.data
-│   ├── models.py                    # Baselines + Models A, B, C
+│   ├── models.py                    # Baselines + Models B & C (ResNet-50)
 │   ├── train.py                     # One-command training CLI
+│   ├── param_count.py               # Hand parameter-count formulas vs Keras summary()
+│   ├── gradient_tape_step.py        # Manual tf.GradientTape training step
 │   ├── evaluate.py                  # Metrics, confusion matrix, ROC, errors
 │   └── predict.py                   # Single-image inference
 ├── tests/
-│   └── test_pipeline.py
+│   ├── test_pipeline.py
+│   └── test_models_bc.py
 ├── experiments/
 │   ├── experiment_log.csv           # Checkpoint 2 baseline log
+│   ├── log.csv                      # Milestone 3+ neural network log
 │   ├── baseline_results.csv
+│   ├── history/                     # Per-epoch Keras training histories
+│   ├── gradient_tape/               # GradientTape step loss logs & curve
 │   └── *.png                        # Saved EDA & baseline plots
 ├── models/
 ├── app/
 │   └── app.py
 └── report/
-    └── README.md
+    ├── README.md
+    └── models_b_c.md                # Architecture choices & hand parameter tables
 ```
 
 ## Setup & Reproduction
@@ -111,6 +122,8 @@ python -m src.train --config configs/exp_baseline.yaml --baseline
 python -m src.train --config configs/exp_custom_cnn.yaml
 python -m src.train --config configs/exp_resnet50_frozen.yaml
 python -m src.train --config configs/exp_resnet50_finetune.yaml
+python -m src.param_count --model b
+python -m src.gradient_tape_step --config configs/exp_resnet50_frozen.yaml --steps 15
 ```
 
 ## Team & Roles
@@ -119,8 +132,8 @@ python -m src.train --config configs/exp_resnet50_finetune.yaml
 |------|-------|-------------|
 | 1. Tech Lead | `@Jolynenotsobad` | Problem formulation, repo structure, configs, `train.py`, PR merges, final results table |
 | 2. Data Engineer | `@xZiadBozu` | `src/data.py`, leak-free patient splits, augmentation, class-weight ablations |
-| 3. Baseline & Analysis Engineer | TBD | EDA notebook, baselines, Model A (`src/models.py`) |
-| 4. Model Architect | TBD | Models B & C (`src/models.py`), hand parameter counts, `tf.GradientTape` step |
+| 3. Baseline & Analysis Engineer | `@abdelrhmanwael000` | EDA notebook, baselines, Model A (`src/models.py`) |
+| 4. Model Architect | `@elserafyyousef4-tech` | Models B & C (`src/models.py`), `src/param_count.py`, `src/gradient_tape_step.py`, `report/models_b_c.md` |
 | 5. Experimentation Engineer | `Ahmed Abdelaziz` | `src/logger.py`, learning-curve plots, optimizer comparison runs |
 | 6. Evaluation & Deployment Engineer | `@abdelrahman77mohammad-ops` | `src/evaluate.py`, `src/predict.py`, error analysis, demo app |
 
