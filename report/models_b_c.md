@@ -80,7 +80,41 @@ All 108 layers with parameters were checked one by one with `python -m src.param
 | Model B | 24,112,513 | 524,801 (head) | 23,587,712 (whole base) |
 | Model C | 24,112,513 | 15,478,273 = 14,953,472 (conv5 convs) + 524,801 (head) | 8,634,240 = conv1-conv4 (8,589,184) + conv5 BN (45,056) |
 
-Model A: run `python -m src.param_count --model-path <model_a.keras> --name model_a` when Model A is in the repo.
+### Model A (custom CNN, from Member 3's `build_model_a`)
+
+Convs have no bias (`use_bias=False`, the batch norm after them has its own beta), so Conv2D is `kh*kw*C_in*C_out`.
+
+| layer | output shape | formula | my count | summary count |
+|---|---|---|---|---|
+| conv_block1 (Conv2D) | (None, 224, 224, 32) | 3*3*3 * 32 | 864 | 864 |
+| bn_block1 | (None, 224, 224, 32) | 4 * 32 | 128 | 128 |
+| pool_block1 (MaxPooling2D) | (None, 112, 112, 32) | 0 | 0 | 0 |
+| conv_block2 (Conv2D) | (None, 112, 112, 64) | 3*3*32 * 64 | 18,432 | 18,432 |
+| bn_block2 | (None, 112, 112, 64) | 4 * 64 | 256 | 256 |
+| pool_block2 (MaxPooling2D) | (None, 56, 56, 64) | 0 | 0 | 0 |
+| conv_block3 (Conv2D) | (None, 56, 56, 128) | 3*3*64 * 128 | 73,728 | 73,728 |
+| bn_block3 | (None, 56, 56, 128) | 4 * 128 | 512 | 512 |
+| pool_block3 (MaxPooling2D) | (None, 28, 28, 128) | 0 | 0 | 0 |
+| conv_block4 (Conv2D) | (None, 28, 28, 256) | 3*3*128 * 256 | 294,912 | 294,912 |
+| bn_block4 | (None, 28, 28, 256) | 4 * 256 | 1,024 | 1,024 |
+| gap (GlobalAveragePooling2D) | (None, 256) | 0 | 0 | 0 |
+| fc_hidden (Dense) | (None, 64) | (256 + 1) * 64 | 16,448 | 16,448 |
+| abnormal_prob (Dense) | (None, 1) | (64 + 1) * 1 | 65 | 65 |
+| **total** | | | **406,369** | **406,369** |
+
+ReLU and Dropout layers have 0 parameters. Trainable 405,409, non-trainable 960 (BN moving mean/variance: 2 * (32+64+128+256)).
+Checked with `python -m src.param_count --model-path <model_a.keras> --name model_a`.
+
+### All three models
+
+| | total | trainable | non-trainable |
+|---|---|---|---|
+| Model A | 406,369 | 405,409 | 960 |
+| Model B | 24,112,513 | 524,801 | 23,587,712 |
+| Model C | 24,112,513 | 15,478,273 | 8,634,240 |
+
+Model A trains ~0.8x as many weights as Model B's head but all of them from scratch;
+Model C trains 38x more weights than A, but starts from ImageNet features.
 
 ## Manual training step with GradientTape
 
@@ -116,9 +150,14 @@ correct, it says nothing about validation performance.
 
 Trained on Colab (T4 GPU) with the repo pipeline (`prepare_data`, `build_model_b` / `build_model_c`,
 `compile_model`), class weights, train-only augmentation, seed 42. Model C starts from the trained
-Model B weights. Both runs are in `experiments/experiment_log.csv` and the per-epoch curves are in
-`experiments/history/`. The saved models (`model_b.keras`, `model_c.keras`) are not in git
-(`models/` is ignored); they are passed to the evaluation separately.
+Model B weights. Both runs are in `experiments/log.csv` (same columns as train.py writes) and the
+per-epoch curves are in `experiments/history/`. The saved models (`model_b.keras`, `model_c.keras`)
+are not in git (`models/` is ignored); they are passed to the evaluation separately.
+
+These runs used dropout 0.5. The updated configs set `dropout_rate: 0.3`, which `build_model_b/c`
+now read, so a run through `train.py` uses 0.3. `train.py` finds `build_model_b` / `build_model_c`
+by name and passes `cfg`; to start C from a trained B there, add `init_from: models/<model_b file>.keras`
+under `model:` in `exp_resnet50_finetune.yaml`.
 
 | | epochs | lr | trainable params | train time | val acc | val kappa | abnormal recall | normal recall | macro-F1 | val AUC |
 |---|---|---|---|---|---|---|---|---|---|---|
