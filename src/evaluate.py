@@ -3,28 +3,44 @@ evaluate.py — Metrics, confusion matrix, study-level aggregation, and ROC help
 
 Checkpoint 2 delivers full classification metric computation (including per-class
 recall via sensitivity and specificity, macro-F1, Cohen's kappa, ROC-AUC, and
-study-level aggregation).  Test-set ROC plotting and failure-case inspection
-will be extended in Checkpoint 4 after neural models are trained.
+study-level aggregation).
+
+Checkpoint 3 adds per-class precision/recall/F1, confusion matrix and ROC plots,
+the 20 worst predictions, and evaluate_model() to run a trained Keras model on
+the validation split. Usage:
+
+    python -m src.evaluate --config configs/exp_resnet50_frozen.yaml --model models/model_b.keras --name model_b
 
 Authors: Team — Evaluation & Deployment Engineer work package.
 """
 
 from __future__ import annotations
 
-from typing import Dict
+import argparse
+import json
+import math
+import os
+from typing import Dict, Optional
 
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from PIL import Image
 from sklearn.metrics import (
     accuracy_score,
     classification_report,
     cohen_kappa_score,
     confusion_matrix,
     f1_score,
+    precision_recall_fscore_support,
     precision_score,
     recall_score,
     roc_auc_score,
+    roc_curve,
 )
+
+CLASS_NAMES = ["Normal", "Abnormal"]
+EVAL_DIR = "experiments/eval"
 
 
 def compute_metrics(
@@ -107,3 +123,231 @@ def print_classification_report(y_true: np.ndarray, y_pred: np.ndarray) -> str:
 def get_confusion_matrix(y_true: np.ndarray, y_pred: np.ndarray) -> np.ndarray:
     """Return the 2x2 confusion matrix."""
     return confusion_matrix(y_true, y_pred, labels=[0, 1])
+
+
+def per_class_metrics(y_true: np.ndarray, y_pred: np.ndarray) -> Dict[str, dict]:
+    """Precision, recall, F1 and support for each class."""
+    p, r, f, s = precision_recall_fscore_support(
+        y_true, y_pred, labels=[0, 1], zero_division=0
+    )
+    result = {}
+    for i, name in enumerate(CLASS_NAMES):
+        result[name] = {
+            "precision": float(p[i]),
+            "recall": float(r[i]),
+            "f1": float(f[i]),
+            "support": int(s[i]),
+        }
+    return result
+
+
+def plot_confusion_matrix(y_true, y_pred, title="Confusion matrix", save_path=None):
+    """Plot the confusion matrix with counts and row percentages."""
+    cm = get_confusion_matrix(y_true, y_pred)
+    row_sums = cm.sum(axis=1, keepdims=True)
+    row_sums[row_sums == 0] = 1
+    pct = cm / row_sums
+
+    fig, ax = plt.subplots(figsize=(4.5, 4))
+    ax.imshow(pct, cmap="Blues", vmin=0, vmax=1)
+    for i in range(2):
+        for j in range(2):
+            color = "white" if pct[i, j] > 0.5 else "black"
+            ax.text(j, i, f"{cm[i, j]}\n({pct[i, j]:.1%})", ha="center", va="center", color=color)
+    ax.set_xticks([0, 1])
+    ax.set_yticks([0, 1])
+    ax.set_xticklabels(CLASS_NAMES)
+    ax.set_yticklabels(CLASS_NAMES)
+    ax.set_xlabel("Predicted")
+    ax.set_ylabel("True")
+    ax.set_title(title)
+    fig.tight_layout()
+    if save_path:
+        fig.savefig(save_path, dpi=150, bbox_inches="tight")
+    return fig
+
+
+def plot_roc_curve(y_true, y_prob, title="ROC curve", save_path=None):
+    """Plot the ROC curve and the AUC."""
+    fpr, tpr, _ = roc_curve(y_true, y_prob)
+    auc = roc_auc_score(y_true, y_prob)
+
+    fig, ax = plt.subplots(figsize=(4.5, 4))
+    ax.plot(fpr, tpr, label=f"AUC = {auc:.3f}")
+    ax.plot([0, 1], [0, 1], "--", color="gray", label="random")
+    ax.set_xlabel("False positive rate")
+    ax.set_ylabel("True positive rate (recall)")
+    ax.set_title(title)
+    ax.legend(loc="lower right")
+    fig.tight_layout()
+    if save_path:
+        fig.savefig(save_path, dpi=150, bbox_inches="tight")
+    return fig
+
+
+def predict_probs(model, ds) -> np.ndarray:
+    """Run a Keras model over a dataset and return P(abnormal) for each image."""
+    out = np.asarray(model.predict(ds, verbose=0))
+    # sigmoid model gives (N, 1), softmax model gives (N, 2)
+    if out.ndim == 2 and out.shape[1] == 2:
+        out = out[:, 1]
+    return out.reshape(-1)
+
+
+def worst_predictions(df: pd.DataFrame, y_prob: np.ndarray, k: int = 20, threshold: float = 0.5) -> pd.DataFrame:
+    """Return the k images where the model was most wrong.
+
+    "Most wrong" = biggest distance between the true label and P(abnormal),
+    e.g. an abnormal image predicted with P = 0.02.
+    """
+    cols = [c for c in ["image_path", "abs_path", "body_part", "study_id", "label"] if c in df.columns]
+    out = df[cols].copy().reset_index(drop=True)
+    out["prob_abnormal"] = np.asarray(y_prob, dtype=float)
+    out["pred"] = (out["prob_abnormal"] >= threshold).astype(int)
+    out["error"] = (out["label"] - out["prob_abnormal"]).abs()
+    out = out.sort_values("error", ascending=False).head(k).reset_index(drop=True)
+    return out
+
+
+def show_worst_predictions(worst: pd.DataFrame, cols: int = 5, save_path=None):
+    """Show the worst predictions as an image grid with their probabilities."""
+    n = len(worst)
+    rows = max(1, math.ceil(n / cols))
+    fig, axes = plt.subplots(rows, cols, figsize=(3 * cols, 3.4 * rows))
+    axes = np.atleast_1d(axes).ravel()
+    for ax in axes:
+        ax.axis("off")
+
+    path_col = "abs_path" if "abs_path" in worst.columns else "image_path"
+    for ax, (_, row) in zip(axes, worst.iterrows()):
+        with Image.open(row[path_col]) as img:
+            ax.imshow(img.convert("L"), cmap="gray")
+        true_name = CLASS_NAMES[int(row["label"])]
+        pred_name = CLASS_NAMES[int(row["pred"])]
+        title = f"true: {true_name}, pred: {pred_name}\nP(abnormal) = {row['prob_abnormal']:.3f}"
+        if "body_part" in worst.columns:
+            title += f"\n{row['body_part']}"
+        ax.set_title(title, fontsize=8, color="red" if true_name != pred_name else "black")
+
+    fig.suptitle(f"{n} worst predictions", fontsize=12)
+    fig.tight_layout()
+    if save_path:
+        fig.savefig(save_path, dpi=120, bbox_inches="tight")
+    return fig
+
+
+def evaluate_model(
+    model,
+    ds,
+    df: pd.DataFrame,
+    name: str = "model",
+    threshold: float = 0.5,
+    out_dir: Optional[str] = None,
+    show: bool = True,
+):
+    """Evaluate a trained model on a split (use validation, not test).
+
+    ``ds`` must not be shuffled so the predictions line up with the rows of ``df``
+    (this is the case for val_ds from data.make_tf_datasets).
+
+    Returns (results dict, dataframe of the 20 worst predictions).
+    """
+    y_prob = predict_probs(model, ds)
+    if len(y_prob) != len(df):
+        raise ValueError(f"got {len(y_prob)} predictions but df has {len(df)} rows")
+
+    y_true = df["label"].values.astype(int)
+    y_pred = (y_prob >= threshold).astype(int)
+
+    results = {"model": name, "threshold": threshold, "n_images": int(len(df))}
+    results.update(compute_metrics(y_true, y_pred, y_prob=y_prob))
+    results["per_class"] = per_class_metrics(y_true, y_pred)
+    results["confusion_matrix"] = get_confusion_matrix(y_true, y_pred).tolist()
+    if "study_id" in df.columns:
+        results["study_level"] = evaluate_study_level(df, y_prob, threshold=threshold)
+
+    worst = worst_predictions(df, y_prob, k=20, threshold=threshold)
+
+    print(f"\n=== {name} ===")
+    print(f"accuracy {results['accuracy']:.4f} | kappa {results['kappa']:.4f} | "
+          f"abnormal recall {results['recall']:.4f} | auc {results.get('auc', float('nan')):.4f}")
+    print_classification_report(y_true, y_pred)
+
+    cm_path = roc_path = worst_path = None
+    if out_dir:
+        os.makedirs(out_dir, exist_ok=True)
+        cm_path = os.path.join(out_dir, "confusion_matrix.png")
+        roc_path = os.path.join(out_dir, "roc_curve.png")
+        worst_path = os.path.join(out_dir, "worst_predictions.png")
+
+    figs = [plot_confusion_matrix(y_true, y_pred, title=f"{name} - confusion matrix", save_path=cm_path)]
+    if "auc" in results:
+        figs.append(plot_roc_curve(y_true, y_prob, title=f"{name} - ROC", save_path=roc_path))
+    figs.append(show_worst_predictions(worst, save_path=worst_path))
+
+    if out_dir:
+        worst.to_csv(os.path.join(out_dir, "worst_predictions.csv"), index=False)
+        with open(os.path.join(out_dir, "metrics.json"), "w", encoding="utf-8") as f:
+            json.dump(results, f, indent=2)
+
+    if show:
+        plt.show()
+    else:
+        for fig in figs:
+            plt.close(fig)
+
+    return results, worst
+
+
+def save_summary_row(results: dict, csv_path: str = os.path.join(EVAL_DIR, "val_results.csv")) -> None:
+    """Add (or replace) one row per model in a summary CSV for the final comparison table."""
+    keys = ["model", "n_images", "accuracy", "normal_recall", "precision", "recall",
+            "f1", "macro_f1", "kappa", "auc"]
+    row = {k: results.get(k) for k in keys}
+    for k in keys[2:]:
+        if row[k] is not None:
+            row[k] = round(float(row[k]), 4)
+
+    os.makedirs(os.path.dirname(csv_path), exist_ok=True)
+    if os.path.isfile(csv_path):
+        table = pd.read_csv(csv_path)
+        table = table[table["model"] != row["model"]]
+        table = pd.concat([table, pd.DataFrame([row])], ignore_index=True)
+    else:
+        table = pd.DataFrame([row])
+    table.to_csv(csv_path, index=False)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Evaluate a saved model on the validation split")
+    parser.add_argument("--config", type=str, required=True, help="config used to train the model")
+    parser.add_argument("--model", type=str, required=True, help="path to the saved .keras model")
+    parser.add_argument("--name", type=str, default=None, help="name used for the output folder")
+    parser.add_argument("--data-root", type=str, default=None)
+    parser.add_argument("--threshold", type=float, default=0.5)
+    args = parser.parse_args()
+
+    import tensorflow as tf
+
+    from src.data import load_config, prepare_data
+
+    name = args.name or os.path.splitext(os.path.basename(args.model))[0]
+    cfg = load_config(args.config)
+    data = prepare_data(cfg=cfg, data_root=args.data_root, build_tf=True)
+    model = tf.keras.models.load_model(args.model, compile=False)
+
+    results, _ = evaluate_model(
+        model,
+        data["val_ds"],
+        data["val_df"],
+        name=name,
+        threshold=args.threshold,
+        out_dir=os.path.join(EVAL_DIR, name),
+        show=False,
+    )
+    save_summary_row(results)
+    print(f"saved plots and metrics to {os.path.join(EVAL_DIR, name)}")
+
+
+if __name__ == "__main__":
+    main()
