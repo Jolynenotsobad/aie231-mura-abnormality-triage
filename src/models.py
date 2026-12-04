@@ -24,7 +24,8 @@ from sklearn.dummy import DummyClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
-
+import tensorflow as tf
+from tensorflow.keras import layers, models
 from src.evaluate import compute_metrics
 
 
@@ -142,3 +143,69 @@ class LogisticBaseline:
     @staticmethod
     def _flatten(X: np.ndarray) -> np.ndarray:
         return X.reshape(X.shape[0], -1) if X.ndim > 2 else X
+      
+class CustomCNN:
+    """Model A: Custom Convolutional Neural Network built from scratch."""
+
+    def __init__(
+        self,
+        input_shape: tuple[int, int, int] = (224, 224, 3),
+        filters: tuple[int, ...] = (32, 64, 128, 256),
+        dense_units: int = 64,
+        dropout_rate: float = 0.3,
+        seed: int = 42,
+    ) -> None:
+        self.input_shape = input_shape
+        self.filters = filters
+        self.dense_units = dense_units
+        self.dropout_rate = dropout_rate
+        self.seed = seed
+        self.name = "ModelA_CustomCNN"
+        self.model = self._build()
+
+    def _build(self) -> tf.keras.Model:
+        tf.keras.utils.set_random_seed(self.seed)
+        inputs = layers.Input(shape=self.input_shape, name="input_image")
+        x = inputs
+
+        for idx, num_filters in enumerate(self.filters, start=1):
+            x = layers.Conv2D(
+                num_filters,
+                kernel_size=(3, 3),
+                padding="same",
+                use_bias=False,
+                name=f"conv_block{idx}",
+            )(x)
+            x = layers.BatchNormalization(name=f"bn_block{idx}")(x)
+            x = layers.Activation("relu", name=f"relu_block{idx}")(x)
+            if idx < len(self.filters):
+                x = layers.MaxPooling2D(pool_size=(2, 2), name=f"pool_block{idx}")(x)
+            else:
+                x = layers.GlobalAveragePooling2D(name="gap")(x)
+
+        x = layers.Dropout(self.dropout_rate, name="drop_head")(x)
+        x = layers.Dense(self.dense_units, activation="relu", name="fc_hidden")(x)
+        x = layers.Dropout(self.dropout_rate * 0.5, name="drop_fc")(x)
+        outputs = layers.Dense(1, activation="sigmoid", name="abnormal_prob")(x)
+
+        return models.Model(inputs=inputs, outputs=outputs, name=self.name)
+
+    def get_model(self) -> tf.keras.Model:
+        return self.model
+
+
+def build_model_a(
+    input_shape: tuple[int, int, int] = (224, 224, 3),
+    filters: tuple[int, ...] = (32, 64, 128, 256),
+    dense_units: int = 64,
+    dropout_rate: float = 0.3,
+    seed: int = 42,
+) -> tf.keras.Model:
+    """Factory helper returning Model A (custom CNN from scratch)."""
+    return CustomCNN(
+        input_shape=input_shape,
+        filters=filters,
+        dense_units=dense_units,
+        dropout_rate=dropout_rate,
+        seed=seed,
+    ).get_model()
