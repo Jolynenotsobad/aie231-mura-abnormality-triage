@@ -9,14 +9,18 @@ neural network:
      both unweighted and with ``class_weight='balanced'`` to quantify the
      effect of imbalance handling on per-class recall.
 
-Neural network architectures (Model A: Custom CNN from scratch; Model B:
-Frozen ResNet-50; Model C: Fine-tuned ResNet-50) will be added in Checkpoint 3.
+Checkpoint 3 adds the transfer learning models (Model Architect):
+  - ``build_model_b`` — ResNet-50 pretrained on ImageNet, base frozen, new classifier.
+  - ``build_model_c`` — same network with the last ResNet stage (conv5) unfrozen,
+    trained with a small learning rate.
+Model A (custom CNN from scratch) is added by the Baseline & Analysis Engineer.
 
 Authors: Team — Baseline & Analysis Engineer + Model Architect work packages.
 """
 
 from __future__ import annotations
 
+import os
 from typing import Dict, Optional
 
 import numpy as np
@@ -142,3 +146,119 @@ class LogisticBaseline:
     @staticmethod
     def _flatten(X: np.ndarray) -> np.ndarray:
         return X.reshape(X.shape[0], -1) if X.ndim > 2 else X
+
+
+# ------------------------------------------------------------
+#  Models B and C (Checkpoint 3): ResNet-50 transfer learning
+# ------------------------------------------------------------
+
+# ImageNet means used by keras resnet50.preprocess_input (BGR order, 0-255 scale)
+IMAGENET_BGR_MEAN = [103.939, 116.779, 123.68]
+
+
+def resnet_preprocessing(inputs):
+    """Turn the 0-1 images from data.py into what the pretrained ResNet-50 expects.
+
+    resnet50.preprocess_input wants 0-255 pixels in BGR order with the ImageNet
+    mean subtracted. X-rays are grayscale (R = G = B after decode_png(channels=3)),
+    so the RGB->BGR flip changes nothing and x * 255 - mean is exactly the same.
+    Built-in layers are used instead of a Lambda so the saved .keras model loads
+    without custom code (predict.py).
+    """
+    from tensorflow import keras
+
+    x = keras.layers.Rescaling(255.0, name="to_0_255")(inputs)
+    x = keras.layers.Normalization(
+        mean=IMAGENET_BGR_MEAN, variance=[1.0, 1.0, 1.0], name="imagenet_mean"
+    )(x)
+    return x
+
+
+def _resnet50_classifier(cfg: dict, name: str):
+    from tensorflow import keras
+
+    img_h, img_w = cfg["image"]["target_size"]
+    model_cfg = cfg.get("model", {})
+    units = int(model_cfg.get("dense_units", 256))
+    # the configs use "dropout_rate" (same key as train.py)
+    dropout = float(model_cfg.get("dropout_rate", model_cfg.get("dropout", 0.5)))
+    weights = model_cfg.get("weights", "imagenet")
+
+    inputs = keras.Input(shape=(img_h, img_w, 3), name="image")
+    x = resnet_preprocessing(inputs)
+
+    base = keras.applications.ResNet50(
+        include_top=False, weights=weights, input_shape=(img_h, img_w, 3)
+    )
+    base.trainable = False
+    # training=False keeps batch norm in inference mode, also when model C unfreezes conv5
+    x = base(x, training=False)
+
+    x = keras.layers.GlobalAveragePooling2D(name="gap")(x)
+    x = keras.layers.Dense(units, activation="relu", name="fc")(x)
+    x = keras.layers.Dropout(dropout, name="dropout")(x)
+    outputs = keras.layers.Dense(1, activation="sigmoid", name="abnormal_prob")(x)
+    return keras.Model(inputs, outputs, name=name)
+
+
+def build_model_b(cfg: dict):
+    """Model B: ResNet-50 (ImageNet weights) with a frozen base and a new classifier.
+
+    Only the head is trained: GAP -> Dense(256, relu) -> Dropout(0.5) -> Dense(1, sigmoid).
+    """
+    return _resnet50_classifier(cfg, name="model_b_resnet50_frozen")
+
+
+def build_model_c(cfg: dict, weights_from=None):
+    """Model C: same network as Model B with the last ResNet stage (conv5) unfrozen.
+
+    ``weights_from`` can be a trained Model B (model or .keras path). Its weights are
+    copied first so C fine-tunes on top of a classifier that already works, which is
+    the usual way to fine-tune (a random head would send big gradients into conv5).
+    With train.py the same can be done from the config: ``model: init_from: models/model_b.keras``.
+    Batch norm layers stay frozen.
+    """
+    from tensorflow import keras
+
+    model = _resnet50_classifier(cfg, name="model_c_resnet50_finetune")
+
+    if weights_from is None:
+        weights_from = cfg.get("model", {}).get("init_from")
+    if weights_from is not None:
+        if isinstance(weights_from, (str, os.PathLike)):
+            weights_from = keras.models.load_model(weights_from, compile=False)
+        model.set_weights(weights_from.get_weights())
+
+    # config gives the first layer to unfreeze, e.g. conv5_block1_1_conv -> the whole conv5 stage
+    unfreeze_from = cfg.get("model", {}).get("unfreeze_from", "conv5_block1_1_conv")
+    stage = unfreeze_from.split("_block")[0]
+
+    base = model.get_layer("resnet50")
+    base.trainable = True
+    for layer in base.layers:
+        is_bn = isinstance(layer, keras.layers.BatchNormalization)
+        layer.trainable = layer.name.startswith(stage) and not is_bn
+    return model
+
+
+def compile_model(model, cfg: dict):
+    """Compile with the optimizer and learning rate from the config and binary cross-entropy."""
+    from tensorflow import keras
+
+    train_cfg = cfg["training"]
+    lr = float(train_cfg["learning_rate"])
+    if str(train_cfg.get("optimizer", "adam")).lower() == "sgd":
+        optimizer = keras.optimizers.SGD(learning_rate=lr, momentum=float(train_cfg.get("momentum", 0.0)))
+    else:
+        optimizer = keras.optimizers.Adam(learning_rate=lr)
+
+    model.compile(
+        optimizer=optimizer,
+        loss="binary_crossentropy",
+        metrics=[
+            keras.metrics.BinaryAccuracy(name="accuracy"),
+            keras.metrics.AUC(name="auc"),
+            keras.metrics.Recall(name="recall"),
+        ],
+    )
+    return model
