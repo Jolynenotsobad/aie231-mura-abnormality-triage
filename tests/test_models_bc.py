@@ -51,6 +51,23 @@ def test_model_c_copies_model_b_weights():
     assert all(np.allclose(w1, w2) for w1, w2 in zip(b.get_weights(), c.get_weights()))
 
 
+def test_dropout_rate_from_config():
+    cfg = _cfg("exp_resnet50_frozen.yaml")
+    cfg["model"]["dropout_rate"] = 0.3
+    assert build_model_b(cfg).get_layer("dropout").rate == pytest.approx(0.3)
+
+
+def test_model_c_init_from_config():
+    b = build_model_b(_cfg("exp_resnet50_frozen.yaml"))
+    with tempfile.TemporaryDirectory() as tmp:
+        path = os.path.join(tmp, "model_b.keras")
+        b.save(path)
+        cfg = _cfg()
+        cfg["model"]["init_from"] = path
+        c = build_model_c(cfg)
+    assert np.allclose(b.get_layer("fc").kernel.numpy(), c.get_layer("fc").kernel.numpy())
+
+
 def test_preprocessing_matches_resnet_preprocess_input():
     model = build_model_b(_cfg("exp_resnet50_frozen.yaml"))
     pre = keras.Model(model.input, model.get_layer("imagenet_mean").output)
