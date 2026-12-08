@@ -1,0 +1,13 @@
+# Model A, WITH class weights (Member 2 ablation run 1). Align keys with Member 1's config schema.
+model: model_a
+data_dir: /content/data          # folder that contains MURA-v1.1/
+image_size: 128
+channels: 3
+batch_size: 32
+val_fraction: 0.15
+use_class_weights: true
+augment: true
+body_parts: null                 # e.g. ["XR_WRIST"] for a faster Colab run
+learning_rate: 0.001
+epochs: 5
+seed: 42
