@@ -49,7 +49,7 @@ model:
 
 logging:
   run_id: "model_a_no_cw"                   # <-- التغيير 3: اسم تشغيل مختلف
-  author: "اكتب اسمك هنا"
+  author: "Ziad"
   log_path: "experiments/log.csv"
 
 seed: 42
