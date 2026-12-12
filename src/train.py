@@ -427,7 +427,11 @@ def run_training(
     model.compile(
         optimizer=optimizer,
         loss="binary_crossentropy",
-        metrics=["accuracy", tf.keras.metrics.Recall(name="recall")],
+        metrics=[
+            tf.keras.metrics.BinaryAccuracy(name="accuracy"),
+            tf.keras.metrics.AUC(name="auc"),
+            tf.keras.metrics.Recall(name="recall"),
+        ],
     )
 
     callbacks = []
@@ -490,7 +494,17 @@ def run_training(
 
     curve_path = f"experiments/curves_{resolved_run_id}.png"
     _save_learning_curves(h, title=f"{model_name} ({opt_name})", save_path=curve_path)
-    print(f"[OK] Logged run '{resolved_run_id}' to {resolved_log_path} and curves to {curve_path}")
+
+    import pandas as pd
+
+    hist_dir = os.path.join("experiments", "history")
+    os.makedirs(hist_dir, exist_ok=True)
+    hist_df = pd.DataFrame(h)
+    hist_df.insert(0, "epoch", range(len(hist_df)))
+    hist_path = os.path.join(hist_dir, f"{resolved_run_id}.csv")
+    hist_df.to_csv(hist_path, index=False)
+
+    print(f"[OK] Logged run '{resolved_run_id}' to {resolved_log_path}, history to {hist_path}, and curves to {curve_path}")
 
     return {
         "run_id": resolved_run_id,
