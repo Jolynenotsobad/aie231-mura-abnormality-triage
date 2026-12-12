@@ -499,3 +499,38 @@ def prepare_data(
         )
 
     return result
+def check_no_patient_leakage(train_df, val_df, test_df, official_valid_df=None) -> None:
+    """Assert that no patient (and no image) appears in more than one split."""
+    pools = {"train": train_df, "val": val_df, "test": test_df}
+    if official_valid_df is not None:
+        pools["official_valid"] = official_valid_df
+    ids = {k: set(v["patient_id"]) for k, v in pools.items()}
+    paths = {k: set(v["image_path"]) for k, v in pools.items()}
+    names = list(pools)
+    for i, a in enumerate(names):
+        for b in names[i + 1:]:
+            shared = ids[a] & ids[b]
+            assert not shared, f"Patient leakage {a} vs {b}: {len(shared)} patients, e.g. {sorted(shared)[:3]}"
+            shared_img = paths[a] & paths[b]
+            assert not shared_img, f"Image leakage {a} vs {b}: {len(shared_img)} images"
+    print("[OK] No patient/image appears in more than one split.")
+
+
+def get_datasets(
+    config: Optional[dict] = None,
+    data_root: Optional[str] = None,
+    build_tf: bool = True,
+    config_path: str = "configs/base.yaml",
+) -> dict:
+    """Load MURA and return leak-free train / val / test sets plus class weights.
+
+    Returns a dict with ``train_df/val_df/test_df``, ``class_weights`` and, if
+    ``build_tf`` is True, ``train_ds/val_ds/test_ds`` (tf.data pipelines).
+    Augmentation is applied to ``train_ds`` only and is switched by
+    ``config["augmentation"]["enabled"]``.
+    """
+    data = prepare_data(cfg=config, config_path=config_path, data_root=data_root, build_tf=build_tf)
+    check_no_patient_leakage(
+        data["train_df"], data["val_df"], data["test_df"], data.get("official_valid_df")
+    )
+    return data
