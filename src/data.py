@@ -499,6 +499,8 @@ def prepare_data(
         )
 
     return result
+
+
 def check_no_patient_leakage(train_df, val_df, test_df, official_valid_df=None) -> None:
     """Assert that no patient (and no image) appears in more than one split."""
     pools = {"train": train_df, "val": val_df, "test": test_df}
@@ -514,6 +516,8 @@ def check_no_patient_leakage(train_df, val_df, test_df, official_valid_df=None) 
             shared_img = paths[a] & paths[b]
             assert not shared_img, f"Image leakage {a} vs {b}: {len(shared_img)} images"
     print("[OK] No patient/image appears in more than one split.")
+
+
 
 
 def get_datasets(
