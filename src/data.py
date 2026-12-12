@@ -518,8 +518,6 @@ def check_no_patient_leakage(train_df, val_df, test_df, official_valid_df=None) 
     print("[OK] No patient/image appears in more than one split.")
 
 
-
-
 def get_datasets(
     config: Optional[dict] = None,
     data_root: Optional[str] = None,
