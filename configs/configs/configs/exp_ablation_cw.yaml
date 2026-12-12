@@ -1,4 +1,4 @@
-# exp_ablation_cw.yaml — Model A WITH class weights (ablation run.)
+# exp_ablation_cw.yaml — Model A WITH class weights (ablation run)
 # Run:  python -m src.train --config configs/exp_ablation_cw.yaml
 
 data:
