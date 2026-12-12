@@ -1,0 +1,55 @@
+# exp_ablation_no_cw.yaml — Model A WITHOUT class weights (ablation run)
+# Run:  python -m src.train --config configs/exp_ablation_no_cw.yaml
+
+data:
+  root_dir: "data/MURA-v1.1"
+  train_labels: "train_labeled_studies.csv"
+  valid_labels: "valid_labeled_studies.csv"
+  train_image_paths: "train_image_paths.csv"
+  valid_image_paths: "valid_image_paths.csv"
+
+image:
+  target_size: [224, 224]
+  color_mode: "rgb"
+  rescale: 0.00392156862745098
+
+split:
+  val_fraction: 0.15
+  test_fraction: 0.15
+  random_seed: 42
+  stratify: true
+  group_by_patient: true
+
+imbalance:
+  use_class_weights: false          # <-- التغيير 1: قفلنا الـ class weights
+
+augmentation:
+  enabled: true
+  rotation_range: 20
+  horizontal_flip: true
+  width_shift_range: 0.1
+  height_shift_range: 0.1
+  zoom_range: 0.1
+  fill_mode: "nearest"
+
+training:
+  batch_size: 32
+  epochs: 5
+  optimizer: "adam"
+  learning_rate: 0.001
+  early_stopping:
+    monitor: "val_loss"
+    patience: 3
+    restore_best_weights: true
+
+model:
+  name: "custom_cnn"
+  dropout_rate: 0.3
+  save_path: "models/model_a_no_cw.keras"   # <-- التغيير 2: اسم ملف موديل مختلف
+
+logging:
+  run_id: "model_a_no_cw"                   # <-- التغيير 3: اسم تشغيل مختلف
+  author: "اكتب اسمك هنا"
+  log_path: "experiments/log.csv"
+
+seed: 42
