@@ -30,7 +30,6 @@ augmentation:
   width_shift_range: 0.1
   height_shift_range: 0.1
   zoom_range: 0.1
-  fill_mode: "nearest"
 
 training:
   batch_size: 32
