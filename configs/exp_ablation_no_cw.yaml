@@ -21,8 +21,8 @@ split:
   group_by_patient: true
 
 imbalance:
-  use_class_weights: false          # <-- التغيير 1: قفلنا الـ class weights
-
+  use_class_weights: false          # class weights OFF (the only difference from the cw run)
+  
 augmentation:
   enabled: true
   rotation_range: 20
@@ -44,10 +44,10 @@ training:
 model:
   name: "custom_cnn"
   dropout_rate: 0.3
-  save_path: "models/model_a_no_cw.keras"   # <-- التغيير 2: اسم ملف موديل مختلف
-
+  save_path: "models/model_a_no_cw.keras"   # separate file so runs do not overwrite each other
+  
 logging:
-  run_id: "model_a_no_cw"                   # <-- التغيير 3: اسم تشغيل مختلف
+  run_id: "model_a_no_cw"                   # unique run id for the experiment log
   author: "Ziad"
   log_path: "experiments/log.csv"
 
