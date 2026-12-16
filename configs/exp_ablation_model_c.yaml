@@ -1,0 +1,63 @@
+# ──────────────────────────────────────────────────────────────
+# exp_ablation_model_c.yaml — Model C config for Role 2 ablations
+# ──────────────────────────────────────────────────────────────
+# Fixed base config for fair equal-epoch comparisons on Model C:
+#   1) Baseline (aug ON, class weights ON):
+#      python -m src.train --config configs/exp_ablation_model_c.yaml --run-id model_c_ablation_base --author "Ziad"
+#   2) Augmentation ablation (aug OFF, class weights ON):
+#      python -m src.train --config configs/exp_ablation_model_c.yaml --no-augment --run-id model_c_ablation_no_aug --author "Ziad"
+#   3) Class-weight ablation (aug ON, class weights OFF):
+#      python -m src.train --config configs/exp_ablation_model_c.yaml --no-class-weights --run-id model_c_ablation_no_cw --author "Ziad"
+
+data:
+  root_dir: "data/MURA-v1.1"
+  train_labels: "train_labeled_studies.csv"
+  valid_labels: "valid_labeled_studies.csv"
+  train_image_paths: "train_image_paths.csv"
+  valid_image_paths: "valid_image_paths.csv"
+
+image:
+  target_size: [224, 224]
+  color_mode: "rgb"
+  rescale: 0.00392156862745098
+
+split:
+  val_fraction: 0.15
+  test_fraction: 0.15
+  random_seed: 42
+  stratify: true
+  group_by_patient: true
+
+imbalance:
+  use_class_weights: true
+
+augmentation:
+  enabled: true
+  rotation_range: 20
+  horizontal_flip: true
+  width_shift_range: 0.1
+  height_shift_range: 0.1
+  zoom_range: 0.1
+  fill_mode: "nearest"
+
+training:
+  batch_size: 32
+  epochs: 5
+  optimizer: "adam"
+  learning_rate: 0.00001
+  # No early_stopping so every ablation run completes the exact same 5 epochs.
+
+model:
+  name: "resnet50_finetune"
+  backbone: "resnet50"
+  freeze_base: false
+  unfreeze_from: "conv5_block1_1_conv"
+  dropout_rate: 0.3
+  save_path: "models/model_c_ablation_base.keras"
+
+logging:
+  run_id: "model_c_ablation_base"
+  author: "Ziad"
+  log_path: "experiments/log.csv"
+
+seed: 42

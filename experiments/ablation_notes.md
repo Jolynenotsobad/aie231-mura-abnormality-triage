@@ -1,4 +1,30 @@
-# Model A class-weight ablation: which epoch each number comes from
+# Phase 4 Ablation Studies (Role 2 — Data Engineer)
+
+## 1. Equal-Epoch Model C Ablations (Augmentation & Class Weights)
+
+All three runs use the fixed config `configs/exp_ablation_model_c.yaml` (`resnet50_finetune`, `epochs=5` with no early stopping so every run completes the exact same 5 epochs, `batch_size=32`, `adam`, `lr=1e-5`, `dropout_rate=0.3`, `seed=42`). Evaluated on the patient-grouped validation split (`val_ds`, `n = 5,477` images; test set untouched).
+
+| Run ID | Augmentation | Class Weights | Train Acc | Val Acc | Normal Recall | Abnormal Recall | Macro-F1 | Cohen's κ | ROC-AUC | Val Loss |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `model_c_ablation_base` | `true` | `true` | 0.8034 | 0.7668 | 0.7978 | **0.7214** | **0.7589** | **0.5178** | **0.8329** | 0.5144 |
+| `model_c_ablation_no_aug` | `false` | `true` | 0.9058 | 0.7526 | 0.7699 | 0.7273 | 0.7459 | 0.4921 | 0.8251 | 0.6700 |
+| `model_c_ablation_no_cw` | `true` | `false` | 0.8096 | **0.7738** | **0.8762** | 0.6238 | 0.7563 | 0.5159 | 0.8306 | **0.5128** |
+
+### Key Findings
+
+1. **Augmentation Ablation (`model_c_ablation_base` vs `model_c_ablation_no_aug`):**
+   - Disabling augmentation causes severe overfitting: training accuracy climbs to `0.9058` while validation accuracy drops to `0.7526` (a **15.32 pp** train–val gap vs **3.66 pp** with augmentation), and `val_loss` spikes from `0.5144` to `0.6700`.
+   - With augmentation enabled, Cohen's κ improves from `0.4921` to `0.5178` (+0.0257), Macro-F1 rises from `0.7459` to `0.7589`, and ROC-AUC increases from `0.8251` to `0.8329`.
+   - **Takeaway:** Training-only spatial augmentation (flip, rotation, shift, zoom) is essential to prevent memorization and improve generalization on MURA radiographs.
+
+2. **Class-Weight Ablation (`model_c_ablation_base` vs `model_c_ablation_no_cw`):**
+   - Disabling balanced class weights biases predictions toward the majority Normal class: Normal recall increases from `0.7978` to `0.8762` (+7.84 pp), slightly raising raw accuracy (`0.7668` → `0.7738`), **but Abnormal recall drops sharply from `0.7214` to `0.6238` (-9.76 pp)**.
+   - Balanced class weights achieve the highest Macro-F1 (`0.7589`), Cohen's κ (`0.5178`), and ROC-AUC (`0.8329`).
+   - **Takeaway:** In clinical triage, missed abnormalities (false negatives) are far costlier than false positives; keeping training-only balanced class weights is critical for high abnormal sensitivity.
+
+---
+
+## 2. Earlier Model A Class-Weight Ablation (Which Epoch Each Number Comes From)
 
 Both runs use `configs/exp_ablation_cw.yaml` / `configs/exp_ablation_no_cw.yaml`
 (same seed 42, same hyperparameters; only `use_class_weights` differs).
