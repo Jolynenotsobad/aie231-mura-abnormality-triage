@@ -79,11 +79,11 @@ are in `experiments/eval/model_c/threshold_sweep.csv` (plot in `threshold_sweep.
 |---|---|---|---|---|---|---|---|---|
 | 0.30 | 0.801 | 0.662 | 0.618 | 0.442 | 443 | 1099 | 0.816 | 0.460 |
 | 0.35 | 0.760 | 0.729 | 0.657 | 0.477 | 534 | 882 | 0.777 | 0.506 |
-| **0.40** | 0.716 | 0.781 | 0.690 | 0.493 | 632 | 714 | 0.739 | 0.542 |
-| 0.45 | 0.685 | 0.822 | 0.725 | 0.511 | 701 | 578 | 0.703 | 0.570 |
+| 0.40 | 0.716 | 0.781 | 0.690 | 0.493 | 632 | 714 | 0.739 | 0.542 |
+| **0.45** | 0.685 | 0.822 | 0.725 | 0.511 | 701 | 578 | 0.703 | 0.570 |
 | 0.50 | 0.651 | 0.861 | 0.761 | 0.524 | 776 | 453 | 0.668 | 0.576 |
 
-Kappa is best at 0.50 and drops slowly below it. Because missing an abnormal radiograph carries a higher clinical cost than a false alarm, the team agreed on **0.40** (`--max-kappa-drop 0.035`). Compared with 0.50, threshold 0.40 catches 144 more abnormal images (raising abnormal recall from 0.651 to 0.716 and study-level recall from 0.668 to 0.739) for 261 additional false alarms and a 0.030 drop in image-level kappa (0.524 to 0.493).
+Kappa is best at 0.50 and drops slowly below it. Using the rule of highest abnormal recall with kappa at most 0.02 below the best (`--max-kappa-drop 0.02`), the team agreed on **0.45**. Compared with 0.50, threshold 0.45 catches 75 more abnormal images (raising abnormal recall from 0.651 to 0.685 and study-level recall from 0.668 to 0.703) for 125 additional false alarms and a 0.012 drop in image-level kappa (0.524 to 0.511).
 
 This is for the current Model C. The threshold has to be verified again (validation only) if the final model changes.
 
@@ -95,6 +95,6 @@ To be measured again on the final model.
 
 ## Next
 
-- Threshold is agreed at **0.40** (re-verify on validation only if the final model changes), then run the held-out test split once.
+- Threshold is agreed at **0.45** (re-verify on validation only if the final model changes), then run the held-out test split once.
 - Hardware cases are worth checking as a separate group (how many normals with hardware get flagged).
 - If there is time, train A for more epochs to see how far it gets without pretrained weights.
