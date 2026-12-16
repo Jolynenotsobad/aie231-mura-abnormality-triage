@@ -168,12 +168,14 @@ def test_configs_valid_yaml():
             assert 1 <= int(cfg["training"]["epochs"]) <= 10
 
 
-def test_resolve_model_builder_raises_clear_error_when_missing():
-    """resolve_model_builder gives a clear NotImplementedError before Models A-C land."""
+def test_resolve_model_builder_returns_models_and_rejects_unknown():
+    """resolve_model_builder returns registered builders and rejects unknown names."""
     import pytest
+    from src.models import build_model_a, build_model_b, build_model_c
     from src.train import resolve_model_builder
 
-    with pytest.raises(NotImplementedError):
-        resolve_model_builder("custom_cnn")
+    assert resolve_model_builder("custom_cnn") is build_model_a
+    assert resolve_model_builder("resnet50_frozen") is build_model_b
+    assert resolve_model_builder("resnet50_finetune") is build_model_c
     with pytest.raises(ValueError):
         resolve_model_builder("unknown_arch")

@@ -47,12 +47,13 @@ Internal patient-grouped stratified splits on cleaned `train` (`36,804` images a
 | `MajorityBaseline` | 0 | 0.5943 | 1.0000 | 0.0000 | 0.0000 | 0.0000 | 0.3728 | 0.0000 | 0.5000 | 0.0000 |
 | `LogisticBaseline_unweighted` | 4,097 | 0.5759 | 0.8037 | 0.2421 | 0.4571 | 0.3166 | 0.5045 | 0.0495 | 0.5415 | 0.0406 |
 | `LogisticBaseline_balanced` | 4,097 | 0.5348 | 0.5558 | 0.5041 | 0.4365 | 0.4678 | 0.5273 | 0.0584 | 0.5412 | 0.0808 |
-| **Model B (`ResNet-50 frozen`)** | 24.11M | 0.7374 | 0.8750 | 0.5360 | 0.7453 | 0.6236 | 0.7110 | 0.4301 | 0.7893 | 0.4860 |
-| **Model C (`ResNet-50 conv5 fine-tuned`)** | 24.11M | **0.7756** | 0.8608 | **0.6508** | **0.7615** | **0.7018** | **0.7610** | **0.5237** | **0.8263** | **0.5760** |
+| **Model A (`CustomCNN`, 3 epochs)** | 406,369 | 0.6171 | 0.7127 | 0.4770 | 0.5313 | 0.5027 | 0.5957 | 0.1929 | 0.6522 | 0.2174 |
+| **Model B (`ResNet-50 frozen`, 5 epochs)** | 24.11M | 0.7374 | 0.8750 | 0.5360 | 0.7453 | 0.6236 | 0.7110 | 0.4301 | 0.7893 | 0.4860 |
+| **Model C (`ResNet-50 conv5 fine-tuned`, 3 epochs)** | 24.11M | **0.7756** | 0.8608 | **0.6508** | **0.7615** | **0.7018** | **0.7610** | **0.5237** | **0.8263** | **0.5760** |
 
 > - Applying training-only `class_weight='balanced'` on the linear baseline increases Abnormal Recall from **24.21% to 50.41%** (+26.20 pp).
-> - Moving from linear pixels to ResNet-50 transfer learning raises Cohen's $\kappa$ from **0.0584 to 0.4301** (Model B) and **0.5237** (Model C, study-level $\kappa = 0.5760$).
-> - *Model A (Custom CNN) results will be added once PR #2 is finalized.*
+> - Training **Model A (Custom CNN)** from scratch raises Cohen's $\kappa$ from **0.0584 to 0.1929** (study-level $\kappa = 0.2174$) and ROC-AUC from **0.5412 to 0.6522**, confirming spatial convolutions capture radiograph structure beyond pixel-level linear models.
+> - ResNet-50 transfer learning further raises Cohen's $\kappa$ to **0.4301** (Model B) and **0.5237** (Model C, study-level $\kappa = 0.5760$).
 
 ## Repository Structure
 

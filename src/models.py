@@ -9,11 +9,11 @@ neural network:
      both unweighted and with ``class_weight='balanced'`` to quantify the
      effect of imbalance handling on per-class recall.
 
-Checkpoint 3 adds the transfer learning models (Model Architect):
+Checkpoint 3 adds the neural network architectures:
+  - ``CustomCNN`` / ``build_model_a`` — Model A: 4-block custom CNN from scratch.
   - ``build_model_b`` — ResNet-50 pretrained on ImageNet, base frozen, new classifier.
   - ``build_model_c`` — same network with the last ResNet stage (conv5) unfrozen,
     trained with a small learning rate.
-Model A (custom CNN from scratch) is added by the Baseline & Analysis Engineer.
 
 Authors: Team — Baseline & Analysis Engineer + Model Architect work packages.
 """
@@ -146,6 +146,101 @@ class LogisticBaseline:
     @staticmethod
     def _flatten(X: np.ndarray) -> np.ndarray:
         return X.reshape(X.shape[0], -1) if X.ndim > 2 else X
+
+
+# ------------------------------------------------------------
+#  Model A (Checkpoint 3): Custom CNN built from scratch
+# ------------------------------------------------------------
+
+
+class CustomCNN:
+    """Model A: Custom 4-block Convolutional Neural Network built from scratch."""
+
+    def __init__(
+        self,
+        input_shape: tuple[int, int, int] = (224, 224, 3),
+        filters: tuple[int, ...] = (32, 64, 128, 256),
+        dense_units: int = 64,
+        dropout_rate: float = 0.3,
+        seed: int = 42,
+    ) -> None:
+        self.input_shape = input_shape
+        self.filters = filters
+        self.dense_units = dense_units
+        self.dropout_rate = dropout_rate
+        self.seed = seed
+        self.name = "ModelA_CustomCNN"
+        self.model = self._build()
+
+    def _build(self):
+        import tensorflow as tf
+        from tensorflow.keras import layers, models
+
+        tf.keras.utils.set_random_seed(self.seed)
+        inputs = layers.Input(shape=self.input_shape, name="input_image")
+        x = inputs
+
+        for idx, num_filters in enumerate(self.filters, start=1):
+            x = layers.Conv2D(
+                num_filters,
+                kernel_size=(3, 3),
+                padding="same",
+                use_bias=False,
+                name=f"conv_block{idx}",
+            )(x)
+            x = layers.BatchNormalization(name=f"bn_block{idx}")(x)
+            x = layers.Activation("relu", name=f"relu_block{idx}")(x)
+            if idx < len(self.filters):
+                x = layers.MaxPooling2D(pool_size=(2, 2), name=f"pool_block{idx}")(x)
+            else:
+                x = layers.GlobalAveragePooling2D(name="gap")(x)
+
+        x = layers.Dropout(self.dropout_rate, name="drop_head")(x)
+        x = layers.Dense(self.dense_units, activation="relu", name="fc_hidden")(x)
+        x = layers.Dropout(self.dropout_rate * 0.5, name="drop_fc")(x)
+        outputs = layers.Dense(1, activation="sigmoid", name="abnormal_prob")(x)
+
+        return models.Model(inputs=inputs, outputs=outputs, name=self.name)
+
+    def get_model(self):
+        return self.model
+
+
+def build_model_a(
+    input_shape: Optional[tuple[int, int, int]] = None,
+    filters: tuple[int, ...] = (32, 64, 128, 256),
+    dense_units: int = 64,
+    dropout_rate: Optional[float] = None,
+    seed: Optional[int] = None,
+    cfg: Optional[dict] = None,
+):
+    """Factory helper returning Model A (custom CNN from scratch).
+
+    Total parameters at (224, 224, 3): 406,369 (405,409 trainable, 960 non-trainable).
+    """
+    if input_shape is None:
+        if cfg is not None and "image" in cfg:
+            img_h, img_w = cfg["image"]["target_size"]
+            input_shape = (int(img_h), int(img_w), 3)
+        else:
+            input_shape = (224, 224, 3)
+
+    if dropout_rate is None:
+        dropout_rate = (
+            float(cfg.get("model", {}).get("dropout_rate", 0.3))
+            if cfg is not None
+            else 0.3
+        )
+    if seed is None:
+        seed = int(cfg.get("seed", 42)) if cfg is not None else 42
+
+    return CustomCNN(
+        input_shape=input_shape,
+        filters=filters,
+        dense_units=dense_units,
+        dropout_rate=dropout_rate,
+        seed=seed,
+    ).get_model()
 
 
 # ------------------------------------------------------------
