@@ -273,8 +273,14 @@ def _build_keras_model(builder: Callable[..., Any], cfg: dict) -> Any:
     kwargs: dict[str, Any] = {}
     if "input_shape" in sig.parameters:
         kwargs["input_shape"] = input_shape
+    if "filters" in sig.parameters and "filters" in model_cfg:
+        kwargs["filters"] = tuple(int(f) for f in model_cfg["filters"])
+    if "dense_units" in sig.parameters and "dense_units" in model_cfg:
+        kwargs["dense_units"] = int(model_cfg["dense_units"])
     if "dropout_rate" in sig.parameters and "dropout_rate" in model_cfg:
         kwargs["dropout_rate"] = float(model_cfg["dropout_rate"])
+    if "activation" in sig.parameters and "activation" in model_cfg:
+        kwargs["activation"] = str(model_cfg["activation"])
     if "unfreeze_from" in sig.parameters and "unfreeze_from" in model_cfg:
         kwargs["unfreeze_from"] = model_cfg["unfreeze_from"]
     if "cfg" in sig.parameters:
@@ -477,6 +483,14 @@ def run_training(
         "class_weights": use_cw,
         "augment": bool(cfg.get("augmentation", {}).get("enabled", False)),
     }
+    if "dropout_rate" in model_cfg:
+        hparams["dropout_rate"] = float(model_cfg["dropout_rate"])
+    if "activation" in model_cfg:
+        hparams["activation"] = str(model_cfg["activation"])
+    if "dense_units" in model_cfg:
+        hparams["dense_units"] = int(model_cfg["dense_units"])
+    if "filters" in model_cfg:
+        hparams["filters"] = [int(f) for f in model_cfg["filters"]]
     _log_nn_run(
         run_id=resolved_run_id,
         author=resolved_author,
@@ -519,8 +533,8 @@ def run_training(
     }
 
 
-def main() -> None:
-    """CLI entry point for baseline and neural network training."""
+def build_arg_parser() -> argparse.ArgumentParser:
+    """Create the CLI argument parser for training, sweeps, and ablations."""
     parser = argparse.ArgumentParser(description="Train MURA triage models")
     parser.add_argument("--config", type=str, default="configs/base.yaml", help="Path to YAML config file")
     parser.add_argument("--baseline", action="store_true", help="Run baseline models only (Checkpoint 2)")
@@ -533,21 +547,55 @@ def main() -> None:
     parser.add_argument("--batch-size", type=int, default=None, help="Override batch size")
     parser.add_argument("--seed", type=int, default=None, help="Override random seed")
     parser.add_argument("--no-class-weights", action="store_true", help="Disable class weights")
-    args = parser.parse_args()
+    parser.add_argument("--no-augment", action="store_true", help="Disable training data augmentation")
+    parser.add_argument("--dropout", type=float, default=None, help="Override model dropout_rate (e.g. 0.0, 0.3, 0.5)")
+    parser.add_argument("--activation", type=str, default=None, help="Override hidden activation (relu, tanh, sigmoid)")
+    parser.add_argument("--dense-units", type=int, default=None, help="Override hidden dense layer units")
+    parser.add_argument(
+        "--filters",
+        type=str,
+        default=None,
+        help="Comma-separated conv filter counts for CustomCNN (e.g. 16,32,64)",
+    )
+    parser.add_argument("--save-path", type=str, default=None, help="Override saved .keras checkpoint path")
+    return parser
 
-    cfg = load_config(args.config)
+
+def apply_cli_overrides(cfg: dict, args: argparse.Namespace) -> dict:
+    """Apply Phase 3/4 CLI overrides onto a loaded config dictionary."""
     if args.epochs is not None:
-        cfg["training"]["epochs"] = args.epochs
+        cfg.setdefault("training", {})["epochs"] = args.epochs
     if args.lr is not None:
-        cfg["training"]["learning_rate"] = args.lr
+        cfg.setdefault("training", {})["learning_rate"] = args.lr
     if args.optimizer is not None:
-        cfg["training"]["optimizer"] = args.optimizer
+        cfg.setdefault("training", {})["optimizer"] = args.optimizer
     if args.batch_size is not None:
-        cfg["training"]["batch_size"] = args.batch_size
+        cfg.setdefault("training", {})["batch_size"] = args.batch_size
     if args.seed is not None:
         cfg["seed"] = args.seed
     if args.no_class_weights:
         cfg.setdefault("imbalance", {})["use_class_weights"] = False
+    if args.no_augment:
+        cfg.setdefault("augmentation", {})["enabled"] = False
+    if args.dropout is not None:
+        cfg.setdefault("model", {})["dropout_rate"] = args.dropout
+    if args.activation is not None:
+        cfg.setdefault("model", {})["activation"] = args.activation
+    if args.dense_units is not None:
+        cfg.setdefault("model", {})["dense_units"] = args.dense_units
+    if args.filters is not None:
+        cfg.setdefault("model", {})["filters"] = [
+            int(tok.strip()) for tok in args.filters.split(",") if tok.strip()
+        ]
+    if args.save_path is not None:
+        cfg.setdefault("model", {})["save_path"] = args.save_path
+    return cfg
+
+
+def main() -> None:
+    """CLI entry point for baseline and neural network training."""
+    args = build_arg_parser().parse_args()
+    cfg = apply_cli_overrides(load_config(args.config), args)
 
     set_global_seed(int(cfg.get("seed", 42)))
 

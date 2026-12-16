@@ -162,13 +162,15 @@ class CustomCNN:
         filters: tuple[int, ...] = (32, 64, 128, 256),
         dense_units: int = 64,
         dropout_rate: float = 0.3,
+        activation: str = "relu",
         seed: int = 42,
     ) -> None:
         self.input_shape = input_shape
-        self.filters = filters
-        self.dense_units = dense_units
-        self.dropout_rate = dropout_rate
-        self.seed = seed
+        self.filters = tuple(int(f) for f in filters)
+        self.dense_units = int(dense_units)
+        self.dropout_rate = float(dropout_rate)
+        self.activation = str(activation).strip().lower()
+        self.seed = int(seed)
         self.name = "ModelA_CustomCNN"
         self.model = self._build()
 
@@ -189,14 +191,16 @@ class CustomCNN:
                 name=f"conv_block{idx}",
             )(x)
             x = layers.BatchNormalization(name=f"bn_block{idx}")(x)
-            x = layers.Activation("relu", name=f"relu_block{idx}")(x)
+            x = layers.Activation(
+                self.activation, name=f"{self.activation}_block{idx}"
+            )(x)
             if idx < len(self.filters):
                 x = layers.MaxPooling2D(pool_size=(2, 2), name=f"pool_block{idx}")(x)
             else:
                 x = layers.GlobalAveragePooling2D(name="gap")(x)
 
         x = layers.Dropout(self.dropout_rate, name="drop_head")(x)
-        x = layers.Dense(self.dense_units, activation="relu", name="fc_hidden")(x)
+        x = layers.Dense(self.dense_units, activation=self.activation, name="fc_hidden")(x)
         x = layers.Dropout(self.dropout_rate * 0.5, name="drop_fc")(x)
         outputs = layers.Dense(1, activation="sigmoid", name="abnormal_prob")(x)
 
@@ -208,9 +212,10 @@ class CustomCNN:
 
 def build_model_a(
     input_shape: Optional[tuple[int, int, int]] = None,
-    filters: tuple[int, ...] = (32, 64, 128, 256),
-    dense_units: int = 64,
+    filters: Optional[tuple[int, ...]] = None,
+    dense_units: Optional[int] = None,
     dropout_rate: Optional[float] = None,
+    activation: Optional[str] = None,
     seed: Optional[int] = None,
     cfg: Optional[dict] = None,
 ):
@@ -218,6 +223,8 @@ def build_model_a(
 
     Total parameters at (224, 224, 3): 406,369 (405,409 trainable, 960 non-trainable).
     """
+    model_cfg = cfg.get("model", {}) if cfg is not None else {}
+
     if input_shape is None:
         if cfg is not None and "image" in cfg:
             img_h, img_w = cfg["image"]["target_size"]
@@ -225,12 +232,15 @@ def build_model_a(
         else:
             input_shape = (224, 224, 3)
 
+    if filters is None:
+        cfg_filters = model_cfg.get("filters")
+        filters = tuple(int(f) for f in cfg_filters) if cfg_filters is not None else (32, 64, 128, 256)
+    if dense_units is None:
+        dense_units = int(model_cfg.get("dense_units", 64))
     if dropout_rate is None:
-        dropout_rate = (
-            float(cfg.get("model", {}).get("dropout_rate", 0.3))
-            if cfg is not None
-            else 0.3
-        )
+        dropout_rate = float(model_cfg.get("dropout_rate", 0.3))
+    if activation is None:
+        activation = str(model_cfg.get("activation", "relu"))
     if seed is None:
         seed = int(cfg.get("seed", 42)) if cfg is not None else 42
 
@@ -239,6 +249,7 @@ def build_model_a(
         filters=filters,
         dense_units=dense_units,
         dropout_rate=dropout_rate,
+        activation=activation,
         seed=seed,
     ).get_model()
 
@@ -277,6 +288,7 @@ def _resnet50_classifier(cfg: dict, name: str):
     units = int(model_cfg.get("dense_units", 256))
     # the configs use "dropout_rate" (same key as train.py)
     dropout = float(model_cfg.get("dropout_rate", model_cfg.get("dropout", 0.5)))
+    activation = str(model_cfg.get("activation", "relu")).strip().lower()
     weights = model_cfg.get("weights", "imagenet")
 
     inputs = keras.Input(shape=(img_h, img_w, 3), name="image")
@@ -290,7 +302,7 @@ def _resnet50_classifier(cfg: dict, name: str):
     x = base(x, training=False)
 
     x = keras.layers.GlobalAveragePooling2D(name="gap")(x)
-    x = keras.layers.Dense(units, activation="relu", name="fc")(x)
+    x = keras.layers.Dense(units, activation=activation, name="fc")(x)
     x = keras.layers.Dropout(dropout, name="dropout")(x)
     outputs = keras.layers.Dense(1, activation="sigmoid", name="abnormal_prob")(x)
     return keras.Model(inputs, outputs, name=name)
