@@ -41,6 +41,7 @@ from sklearn.metrics import (
 
 CLASS_NAMES = ["Normal", "Abnormal"]
 EVAL_DIR = "experiments/eval"
+TEST_EVAL_DIR = "experiments/eval_test"
 
 
 def compute_metrics(
@@ -108,6 +109,47 @@ def evaluate_study_level(
     y_prob_study = agg["prob"].values
     y_pred_study = (y_prob_study >= threshold).astype(int)
     return compute_metrics(y_true_study, y_pred_study, y_prob=y_prob_study)
+
+
+def evaluate_by_body_part(
+    df: pd.DataFrame,
+    y_prob: np.ndarray,
+    threshold: float = 0.5,
+) -> Dict[str, dict]:
+    """Compute image-level (and study-level when available) metrics per MURA body part."""
+    probs = np.asarray(y_prob)
+    clean_df = df.reset_index(drop=True)
+    breakdown: Dict[str, dict] = {}
+    for body_part, group in clean_df.groupby("body_part", sort=True):
+        pos = group.index.to_numpy()
+        sub_probs = probs[pos]
+        sub_true = group["label"].values.astype(int)
+        sub_pred = (sub_probs >= threshold).astype(int)
+        entry: dict = {
+            "n_images": int(len(group)),
+            **compute_metrics(sub_true, sub_pred, y_prob=sub_probs),
+        }
+        if "study_id" in group.columns:
+            entry["n_studies"] = int(group["study_id"].nunique())
+            entry["study_level"] = evaluate_study_level(group, sub_probs, threshold=threshold)
+        breakdown[str(body_part)] = entry
+    return breakdown
+
+
+def sweep_thresholds(
+    y_true: np.ndarray,
+    y_prob: np.ndarray,
+    thresholds: tuple[float, ...] = (0.30, 0.35, 0.40, 0.45, 0.50, 0.55, 0.60),
+) -> pd.DataFrame:
+    """Evaluate classification metrics across candidate probability thresholds (validation only)."""
+    y_true_arr = np.asarray(y_true).astype(int)
+    y_prob_arr = np.asarray(y_prob, dtype=float)
+    rows = []
+    for thr in thresholds:
+        y_pred = (y_prob_arr >= thr).astype(int)
+        m = compute_metrics(y_true_arr, y_pred, y_prob=y_prob_arr)
+        rows.append({"threshold": round(float(thr), 4), **m})
+    return pd.DataFrame(rows)
 
 
 def print_classification_report(y_true: np.ndarray, y_pred: np.ndarray) -> str:
@@ -265,6 +307,8 @@ def evaluate_model(
     results["confusion_matrix"] = get_confusion_matrix(y_true, y_pred).tolist()
     if "study_id" in df.columns:
         results["study_level"] = evaluate_study_level(df, y_prob, threshold=threshold)
+    if "body_part" in df.columns:
+        results["by_body_part"] = evaluate_by_body_part(df, y_prob, threshold=threshold)
 
     worst = worst_predictions(df, y_prob, k=20, threshold=threshold)
 
@@ -318,13 +362,29 @@ def save_summary_row(results: dict, csv_path: str = os.path.join(EVAL_DIR, "val_
     table.to_csv(csv_path, index=False)
 
 
+def resolve_eval_paths(split: str, name: str) -> tuple[str, str]:
+    """Return (out_dir, summary_csv_path) for 'val' or held-out 'test' evaluation."""
+    if split == "val":
+        return os.path.join(EVAL_DIR, name), os.path.join(EVAL_DIR, "val_results.csv")
+    if split == "test":
+        return os.path.join(TEST_EVAL_DIR, name), os.path.join(TEST_EVAL_DIR, "test_results.csv")
+    raise ValueError(f"Unsupported split {split!r}. Choose 'val' or 'test'.")
+
+
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Evaluate a saved model on the validation split")
+    parser = argparse.ArgumentParser(description="Evaluate a saved model on the validation or held-out test split")
     parser.add_argument("--config", type=str, required=True, help="config used to train the model")
     parser.add_argument("--model", type=str, required=True, help="path to the saved .keras model")
     parser.add_argument("--name", type=str, default=None, help="name used for the output folder")
     parser.add_argument("--data-root", type=str, default=None)
     parser.add_argument("--threshold", type=float, default=0.5)
+    parser.add_argument(
+        "--split",
+        type=str,
+        choices=["val", "test"],
+        default="val",
+        help="Dataset split to evaluate ('val' for tuning/selection; 'test' ONCE after final freeze)",
+    )
     args = parser.parse_args()
 
     import tensorflow as tf
@@ -336,17 +396,24 @@ def main() -> None:
     data = prepare_data(cfg=cfg, data_root=args.data_root, build_tf=True)
     model = tf.keras.models.load_model(args.model, compile=False)
 
+    if args.split == "test":
+        print("\n[HELD-OUT TEST SPLIT] Running final frozen evaluation — do NOT tune on these results.")
+        ds, df = data["test_ds"], data["test_df"]
+    else:
+        ds, df = data["val_ds"], data["val_df"]
+
+    out_dir, summary_csv = resolve_eval_paths(args.split, name)
     results, _ = evaluate_model(
         model,
-        data["val_ds"],
-        data["val_df"],
+        ds,
+        df,
         name=name,
         threshold=args.threshold,
-        out_dir=os.path.join(EVAL_DIR, name),
+        out_dir=out_dir,
         show=False,
     )
-    save_summary_row(results)
-    print(f"saved plots and metrics to {os.path.join(EVAL_DIR, name)}")
+    save_summary_row(results, csv_path=summary_csv)
+    print(f"saved plots and metrics to {out_dir} (summary: {summary_csv})")
 
 
 if __name__ == "__main__":
