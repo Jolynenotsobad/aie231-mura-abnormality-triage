@@ -118,10 +118,10 @@ def evaluate_by_body_part(
 ) -> Dict[str, dict]:
     """Compute image-level (and study-level when available) metrics per MURA body part."""
     probs = np.asarray(y_prob)
+    clean_df = df.reset_index(drop=True)
     breakdown: Dict[str, dict] = {}
-    for body_part, group in df.groupby("body_part", sort=True):
-        idx = group.index
-        pos = df.index.get_indexer(idx)
+    for body_part, group in clean_df.groupby("body_part", sort=True):
+        pos = group.index.to_numpy()
         sub_probs = probs[pos]
         sub_true = group["label"].values.astype(int)
         sub_pred = (sub_probs >= threshold).astype(int)

@@ -52,15 +52,29 @@ def test_train_cli_phase4_overrides():
     assert updated["model"]["filters"] == [16, 32, 64]
     assert updated["model"]["save_path"] == "models/ablation_run.keras"
 
+    # Passing --run-id without --save-path auto-derives a unique checkpoint path
+    args_auto = parser.parse_args(["--config", "configs/exp_custom_cnn.yaml", "--run-id", "final_seed123"])
+    cfg_auto = {"model": {"name": "custom_cnn", "save_path": "models/model_a.keras"}}
+    apply_cli_overrides(cfg_auto, args_auto)
+    assert cfg_auto["model"]["save_path"] == "models/final_seed123.keras"
+
+    # Empty or non-positive --filters raises ValueError
+    with pytest.raises(ValueError):
+        apply_cli_overrides({}, parser.parse_args(["--filters", ""]))
+    with pytest.raises(ValueError):
+        apply_cli_overrides({}, parser.parse_args(["--filters", "32,0"]))
+
 
 def test_evaluate_by_body_part_and_threshold_sweep():
     """Body-part breakdown and threshold sweep return expected structured metrics."""
+    # Deliberately use non-unique index values to verify safe positional indexing
     df = pd.DataFrame(
         {
             "body_part": ["XR_ELBOW", "XR_ELBOW", "XR_WRIST", "XR_WRIST"],
             "study_id": ["s1", "s2", "s3", "s4"],
             "label": [0, 1, 0, 1],
-        }
+        },
+        index=[0, 0, 1, 1],
     )
     probs = np.array([0.2, 0.8, 0.4, 0.9])
 

@@ -584,11 +584,14 @@ def apply_cli_overrides(cfg: dict, args: argparse.Namespace) -> dict:
     if args.dense_units is not None:
         cfg.setdefault("model", {})["dense_units"] = args.dense_units
     if args.filters is not None:
-        cfg.setdefault("model", {})["filters"] = [
-            int(tok.strip()) for tok in args.filters.split(",") if tok.strip()
-        ]
+        parsed_filters = [int(tok.strip()) for tok in args.filters.split(",") if tok.strip()]
+        if not parsed_filters or any(f <= 0 for f in parsed_filters):
+            raise ValueError(f"--filters must be positive comma-separated integers, got {args.filters!r}")
+        cfg.setdefault("model", {})["filters"] = parsed_filters
     if args.save_path is not None:
         cfg.setdefault("model", {})["save_path"] = args.save_path
+    elif args.run_id is not None:
+        cfg.setdefault("model", {})["save_path"] = f"models/{args.run_id}.keras"
     return cfg
 
 
