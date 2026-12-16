@@ -176,3 +176,48 @@ under `model:` in `exp_resnet50_finetune.yaml`.
 - Each epoch took about 7-9 min on Colab. B (forward pass only through the base) and C (backprop
   through conv5) take almost the same time per step (~0.54 vs ~0.56 s), so the limit is the CPU input
   pipeline (PNG decoding + augmentation in tf.data), not the GPU.
+
+## Milestone 4: ablations on the frozen ResNet-50
+
+All runs use `configs/exp_resnet50_frozen.yaml` (Adam, lr 5e-4, batch 32, 5 epochs, seed 42, class weights,
+augmentation). The base run is Dense(256), relu, dropout 0.3, and every other run changes one thing with a
+`src.train` flag (`--dense-units`, `--dropout`, `--activation`). The activation is the one of the hidden Dense layer,
+the output is always sigmoid.
+
+The numbers are from `src.evaluate` on the validation split (5,477 images, threshold 0.5). The test set was not used.
+The saved model is the epoch with the lowest val loss, while `log.csv` has the last epoch, so for some runs the two differ.
+
+| run | change | best epoch | accuracy | kappa | abnormal recall | normal recall | macro-F1 | AUC |
+|---|---|---|---|---|---|---|---|---|
+| `arch_base` | - | 5 | 0.742 | 0.448 | **0.581** | 0.853 | 0.722 | 0.794 |
+| `arch_units64` | 64 units | 4 | 0.744 | 0.438 | 0.512 | 0.902 | 0.713 | 0.795 |
+| `arch_units512` | 512 units | 3 | 0.744 | 0.446 | 0.550 | 0.877 | 0.719 | 0.795 |
+| `drop_00` | dropout 0 | 4 | **0.754** | **0.466** | 0.557 | 0.888 | **0.729** | **0.802** |
+| `drop_05` | dropout 0.5 | 5 | 0.741 | 0.444 | 0.573 | 0.856 | 0.720 | 0.793 |
+| `act_tanh` | tanh | 4 | 0.739 | 0.440 | 0.566 | 0.858 | 0.717 | 0.794 |
+| `act_sigmoid` | sigmoid | 3 | 0.739 | 0.441 | 0.572 | 0.854 | 0.718 | 0.791 |
+
+- **Dense units:** accuracy and AUC are almost the same for 64, 256 and 512. 64 units has the lowest abnormal recall (0.512)
+  and 512 has twice the head parameters of 256 without a better result, so we keep 256.
+- **Dropout:** no dropout has the best kappa (0.466), but its val loss goes from 0.521 at epoch 4 to 0.560 at epoch 5,
+  so it depends on stopping at the right epoch. With 0.3 and 0.5 the last epoch was the best one. 0.3 and 0.5 are about equal.
+- **Activation:** relu, tanh and sigmoid are very close (kappa 0.448, 0.440, 0.441). With only one hidden layer on top of the
+  frozen base there is little room for vanishing gradients, so it makes sense that the choice does not matter much here.
+- **How much to trust this:** every run has one seed and the differences are small. Inside one run the abnormal recall on
+  validation moves more between epochs (0.46 to 0.73 for `arch_units512`) than it does between the runs. So we can say that the
+  head settings matter little, not that one of them is the winner. We keep the base: it has the highest abnormal recall.
+
+### Frozen (B) vs fine-tuned (C)
+
+The Milestone 3 models were not trained the same way (C started from the trained B and B used lr 1e-4 and dropout 0.5).
+Ziad's `model_c_ablation_base` is a closer match to `arch_base`: same head, dropout 0.3, 5 epochs, seed 42, class weights and
+augmentation, and both start from ImageNet.
+
+| | trainable params | lr | accuracy | kappa | abnormal recall | normal recall | macro-F1 | AUC |
+|---|---|---|---|---|---|---|---|---|
+| frozen (`arch_base`) | 524,801 | 5e-4 | 0.742 | 0.448 | 0.581 | 0.853 | 0.722 | 0.794 |
+| conv5 fine-tuned (`model_c_ablation_base`) | 15,478,273 | 1e-5 | 0.767 | 0.518 | 0.721 | 0.798 | 0.759 | 0.833 |
+
+Fine-tuning conv5 gives +0.07 kappa and +14 points of abnormal recall, and loses about 5 points of normal recall.
+All the head changes above stay between 0.438 and 0.466 kappa, so unfreezing conv5 helps more than any of them.
+The learning rate is still different, but that is on purpose: 5e-4 would be too high for the pretrained weights.
