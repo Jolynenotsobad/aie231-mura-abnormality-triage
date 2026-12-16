@@ -5,7 +5,7 @@ Upload an X-ray image and get a prediction (Normal / Abnormal) with the
 probability of each class. Uses predict_single() from src/predict.py.
 
 Usage (from the repo root):
-    python app/app.py --model models/final_model.keras --threshold 0.5
+    python app/app.py --model models/final_model.keras --threshold 0.40
 
 Authors: Team — Evaluation & Deployment Engineer work package.
 """
@@ -52,7 +52,7 @@ def make_predict_fn(model_path: str, config_path: str):
     return predict
 
 
-def build_app(model_path: str, config_path: str = "configs/base.yaml", threshold: float = 0.5):
+def build_app(model_path: str, config_path: str = "configs/base.yaml", threshold: float = 0.40):
     """Build the Gradio interface."""
     with gr.Blocks(title="MURA Abnormality Triage") as demo:
         gr.Markdown("# MURA Abnormality Triage\nUpload an upper-limb X-ray "
@@ -76,7 +76,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="MURA triage demo")
     parser.add_argument("--model", type=str, default="models/final_model.keras")
     parser.add_argument("--config", type=str, default="configs/base.yaml")
-    parser.add_argument("--threshold", type=float, default=0.5)
+    parser.add_argument("--threshold", type=float, default=0.40)
     parser.add_argument("--port", type=int, default=None)
     parser.add_argument("--share", action="store_true", help="public link, needed on Colab")
     args = parser.parse_args()
