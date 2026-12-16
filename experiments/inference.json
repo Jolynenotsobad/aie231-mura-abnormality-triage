@@ -1,0 +1,9 @@
+{
+  "model": "model_c.keras",
+  "size_mb": 210.72,
+  "runs": 50,
+  "mean_ms": 110.62,
+  "median_ms": 101.85,
+  "std_ms": 22.99,
+  "device": "GPU"
+}

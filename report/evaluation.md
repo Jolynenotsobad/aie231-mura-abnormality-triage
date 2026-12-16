@@ -70,9 +70,34 @@ A and C fail in opposite ways on hardware: A does not react to it, C reacts to i
 Model C is the best of the three on validation in every metric except normal recall (B is 0.014 higher at
 image level), so it is the candidate for the final model.
 
+## Threshold for Model C (Checkpoint 4)
+
+`src/tune_threshold.py` on the same validation split, the test split was not used. All thresholds from 0.20 to 0.60
+are in `experiments/eval/model_c/threshold_sweep.csv` (plot in `threshold_sweep.png`).
+
+| Threshold | Abnormal recall | Normal recall | Precision | Kappa | Missed abnormals | False alarms | Study recall | Study kappa |
+|---|---|---|---|---|---|---|---|---|
+| 0.30 | 0.801 | 0.662 | 0.618 | 0.442 | 443 | 1099 | 0.816 | 0.460 |
+| 0.35 | 0.760 | 0.729 | 0.657 | 0.477 | 534 | 882 | 0.777 | 0.506 |
+| 0.40 | 0.716 | 0.781 | 0.690 | 0.493 | 632 | 714 | 0.739 | 0.542 |
+| **0.45** | 0.685 | 0.822 | 0.725 | 0.511 | 701 | 578 | 0.703 | 0.570 |
+| 0.50 | 0.651 | 0.861 | 0.761 | 0.524 | 776 | 453 | 0.668 | 0.576 |
+
+Kappa is best at 0.50 and drops slowly below it. The rule was: highest abnormal recall with kappa at most 0.02 below
+the best one, which gives **0.45**. Compared with 0.50 it finds 75 more abnormal images and adds 125 false alarms.
+The 0.02 limit is our choice. If missing an abnormal case matters more, 0.40 finds 144 more abnormals than 0.50
+for 261 more false alarms and 0.03 less kappa.
+
+This is for the current Model C. The threshold has to be tuned again (validation only) if the final model changes.
+
+## Inference time and model size
+
+Model C: 210.7 MB on disk, median 102 ms per image (mean 111 ms, 50 runs) on a Colab T4 GPU. The time covers
+reading the image, preprocessing and prediction, one image at a time (`src/measure_inference.py`).
+To be measured again on the final model.
+
 ## Next
 
-- Abnormal recall is the weak point (0.65 for C). For triage the threshold could be lowered,
-  chosen on this validation split, before looking at the test set.
+- Agree on the threshold with the team before the freeze, then run the test split once.
 - Hardware cases are worth checking as a separate group (how many normals with hardware get flagged).
 - If there is time, train A for more epochs to see how far it gets without pretrained weights.
