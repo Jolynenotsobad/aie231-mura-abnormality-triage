@@ -15,6 +15,7 @@ import pytest
 from PIL import Image
 
 from src.evaluate import (
+    evaluate_baselines,
     evaluate_model,
     per_class_metrics,
     plot_confusion_matrix,
@@ -129,7 +130,10 @@ def test_evaluate_model_with_data_pipeline():
         _, val_ds, _ = make_tf_datasets(df, df, df, cfg)
 
         out_dir = os.path.join(tmp, "eval")
-        results, worst = evaluate_model(_tiny_model(32), val_ds, df, name="tiny", out_dir=out_dir, show=False)
+        probs_path = os.path.join(out_dir, "val_probs.csv")
+        results, worst = evaluate_model(
+            _tiny_model(32), val_ds, df, name="tiny", out_dir=out_dir, show=False, probs_path=probs_path
+        )
 
         assert results["n_images"] == 10
         assert 0.0 <= results["accuracy"] <= 1.0
@@ -138,6 +142,47 @@ def test_evaluate_model_with_data_pipeline():
         assert len(worst) == 10
         for name in ("confusion_matrix.png", "roc_curve.png", "worst_predictions.png", "metrics.json"):
             assert os.path.isfile(os.path.join(out_dir, name))
+
+        # one row per image, and the metrics can be computed again from the file
+        probs = pd.read_csv(probs_path)
+        assert list(probs["image_path"]) == list(df["image_path"])
+        pred = (probs["prob_abnormal"] >= 0.5).astype(int)
+        assert (pred == probs["label"]).mean() == pytest.approx(results["accuracy"])
+
+
+def test_probs_are_saved_even_if_a_plot_fails(tmp_path, monkeypatch):
+    class Half:
+        def predict(self, ds, verbose=0):
+            return np.full((4, 1), 0.5)
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("plot failed")
+
+    monkeypatch.setattr("src.evaluate.plot_confusion_matrix", broken)
+    df = _fake_df([f"x{i}.png" for i in range(4)], [0, 1, 0, 1])
+    probs_path = tmp_path / "run" / "test_probs.csv"
+    with pytest.raises(RuntimeError):
+        evaluate_model(Half(), None, df, show=False, probs_path=str(probs_path))
+    assert len(pd.read_csv(probs_path)) == 4
+
+
+def test_evaluate_baselines_on_test_split(tmp_path, monkeypatch):
+    images = tmp_path / "images"
+    images.mkdir()
+    paths = _make_images(str(images), 20)
+    df = _fake_df(paths, [0, 0, 0, 1] * 5)
+    monkeypatch.chdir(tmp_path)
+
+    results = evaluate_baselines(df.iloc[:12], df.iloc[12:], "test")
+
+    table = pd.read_csv("experiments/eval_test/test_results.csv").set_index("model")
+    assert list(table.index) == ["MajorityBaseline", "LogisticBaseline_unweighted", "LogisticBaseline_balanced"]
+    assert (table["n_images"] == 8).all()
+    assert table.loc["MajorityBaseline", "accuracy"] == pytest.approx(0.75)
+    assert table.loc["MajorityBaseline", "recall"] == 0
+    assert len(results) == 3
+    assert len(pd.read_csv("experiments/eval_test/LogisticBaseline_balanced/test_probs.csv")) == 8
+    assert not os.path.exists("experiments/eval")
 
 
 @pytest.mark.parametrize("softmax", [False, True])
