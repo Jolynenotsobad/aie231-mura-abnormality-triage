@@ -3,7 +3,8 @@
 **Binary classification of musculoskeletal X-ray abnormalities using deep learning.**
 
 > AIE231 — Neural Networks Course Project  
-> Alamein International University · Faculty of Computer Science & Engineering
+> Alamein International University · Faculty of Computer Science & Engineering  
+> **Deliverables:** [Technical Report (PDF)](report/report.pdf) · [Presentation Slides (PDF)](report/slides.pdf) · [EDA Notebook](notebooks/01_eda.ipynb) · [Results & Error Analysis Notebook](notebooks/02_results.ipynb) · [Final Weights (`v1.0` Release)](https://github.com/Jolynenotsobad/aie231-mura-abnormality-triage/releases/tag/v1.0)
 
 ---
 
@@ -15,9 +16,10 @@ Emergency clinicians and radiologists routinely review large queues of musculosk
 |--------|--------|
 | **Input** | `(224, 224, 3)` RGB X-ray image rescaled to `[0, 1]` |
 | **Output** | $P(\text{Abnormal} \mid x) \in [0, 1]$ via sigmoid |
-| **Loss** | Binary cross-entropy with training-only balanced class weights |
+| **Loss** | Binary cross-entropy with training-only balanced class weights (`0.84` / `1.24`) |
 | **Primary metric** | **Cohen's Kappa ($\kappa$)** — chance-corrected agreement under imbalance |
 | **Secondary metrics** | **Abnormal Recall (Sensitivity)**, **Macro-F1**, **ROC-AUC** |
+| **Operating threshold** | **`0.45`** (selected strictly on validation to raise Abnormal Recall within 0.02 of peak $\kappa$) |
 
 ## Dataset Qualification (MURA v1.1)
 
@@ -35,73 +37,102 @@ Emergency clinicians and radiologists routinely review large queues of musculosk
 | Official Split | Studies | Images | Patients | Normal (Images) | Abnormal (Images) |
 |----------------|---------|--------|----------|-----------------|-------------------|
 | **Train** | 13,457 | 36,808 | 11,184 | 21,935 (59.59%) | 14,873 (40.41%) |
-| **Valid (External Benchmark)** | 1,199 | 3,197 | 783 | 1,667 (52.14%) | 1,530 (47.86%) |
+| **Valid (External Benchmark, Unused)** | 1,199 | 3,197 | 783 | 1,667 (52.14%) | 1,530 (47.86%) |
 
 Seven upper-extremity body parts: `XR_ELBOW`, `XR_FINGER`, `XR_FOREARM`, `XR_HAND`, `XR_HUMERUS`, `XR_SHOULDER`, `XR_WRIST`.  
-Internal patient-grouped stratified splits on cleaned `train` (`36,804` images after removing 4 byte-identical duplicates): **Train 70% (`25,773`) / Val 15% (`5,477`) / Test 15% (`5,554`, locked)**.
+Internal patient-grouped stratified splits on cleaned `train` (`36,804` images after removing 4 byte-identical duplicates): **Train 70% (`25,773`) / Val 15% (`5,477`) / Test 15% (`5,554`, locked until final evaluation)**.
 
-## Results — Validation Split (n = 5,477 images, Patient-Grouped)
+---
 
-| Model | Params | Accuracy | Normal Recall | Abnormal Recall | Precision | F1 | Macro-F1 | $\kappa$ | ROC-AUC | Study $\kappa$ |
-|-------|--------|----------|---------------|-----------------|-----------|----|----------|----------|---------|--------------|
-| `MajorityBaseline` | 0 | 0.5943 | 1.0000 | 0.0000 | 0.0000 | 0.0000 | 0.3728 | 0.0000 | 0.5000 | 0.0000 |
-| `LogisticBaseline_unweighted` | 4,097 | 0.5759 | 0.8037 | 0.2421 | 0.4571 | 0.3166 | 0.5045 | 0.0495 | 0.5415 | 0.0406 |
-| `LogisticBaseline_balanced` | 4,097 | 0.5348 | 0.5558 | 0.5041 | 0.4365 | 0.4678 | 0.5273 | 0.0584 | 0.5412 | 0.0808 |
-| **Model A (`CustomCNN`, 3 epochs)** | 406,369 | 0.6171 | 0.7127 | 0.4770 | 0.5313 | 0.5027 | 0.5957 | 0.1929 | 0.6522 | 0.2174 |
-| **Model B (`ResNet-50 frozen`, 5 epochs)** | 24.11M | 0.7374 | 0.8750 | 0.5360 | 0.7453 | 0.6236 | 0.7110 | 0.4301 | 0.7893 | 0.4860 |
-| **Model C (`ResNet-50 conv5 fine-tuned`, 3 epochs)** | 24.11M | **0.7756** | 0.8608 | **0.6508** | **0.7615** | **0.7018** | **0.7610** | **0.5237** | **0.8263** | **0.5760** |
+## Final Results
 
-> - Applying training-only `class_weight='balanced'` on the linear baseline increases Abnormal Recall from **24.21% to 50.41%** (+26.20 pp).
-> - Training **Model A (Custom CNN)** from scratch raises Cohen's $\kappa$ from **0.0584 to 0.1929** (study-level $\kappa = 0.2174$) and ROC-AUC from **0.5412 to 0.6522**, confirming spatial convolutions capture radiograph structure beyond pixel-level linear models.
-> - ResNet-50 transfer learning further raises Cohen's $\kappa$ to **0.4301** (Model B) and **0.5237** (Model C, study-level $\kappa = 0.5760$).
+### Held-Out Test Split (`n = 5,554` images, Evaluated Once)
+
+| Model | Threshold | Accuracy | Normal Recall | Abnormal Recall | Precision | F1 | Macro-F1 | $\kappa$ | ROC-AUC |
+|-------|-----------|----------|---------------|-----------------|-----------|----|----------|----------|---------|
+| `MajorityBaseline` | 0.50 | 0.5981 | 1.0000 | 0.0000 | 0.0000 | 0.0000 | 0.3743 | 0.0000 | 0.5000 |
+| `LogisticBaseline_unweighted` | 0.50 | 0.5835 | 0.8089 | 0.2482 | 0.4659 | 0.3239 | 0.5115 | 0.0618 | 0.5491 |
+| `LogisticBaseline_balanced` | 0.50 | 0.5409 | 0.5650 | 0.5049 | 0.4382 | 0.4692 | 0.5323 | 0.0682 | 0.5483 |
+| **Model A (`CustomCNN`, 3 epochs)** | 0.50 | 0.6212 | 0.7155 | 0.4807 | 0.5317 | 0.5049 | 0.5991 | 0.1994 | 0.6461 |
+| **Model B (`ResNet-50 frozen`, 5 epochs)** | 0.50 | 0.7267 | 0.8718 | 0.5108 | 0.7280 | 0.6003 | 0.6963 | 0.4022 | 0.7780 |
+| **Final Model (`ResNet-50 conv5`, seed 2025)** | **0.45** | **0.7825** | **0.8576** | **0.6707** | **0.7599** | **0.7125** | **0.7688** | **0.5387** | **0.8259** |
+
+- **Study-level aggregation (Final Model on test):** Cohen's $\kappa = \mathbf{0.5915}$, Abnormal Recall $= \mathbf{0.6910}$, ROC-AUC $= \mathbf{0.8562}$ (mean-pooling predicted probabilities across views of each study).
+- **Inference footprint:** Saved `.keras` size **`210.7 MB`**; median latency **`135 ms / image`** on a Colab T4 GPU (50 runs, including file decoding and preprocessing; see [experiments/inference.json](experiments/inference.json)).
+- **Error analysis takeaway:** Across 40 inspected test errors (20 most confident + 20 random), **17 of the 20 most confident false alarms** are normal-labeled studies containing metal orthopedic hardware (plates, screws, wires, or prostheses), whereas random errors are predominantly missed abnormalities on dark/low-contrast or subtle radiographs.
+
+### 3-Seed Validation Summary (`configs/exp_final.yaml`, `n = 5,477`)
+
+| Run / Seed | Threshold | Accuracy | Abnormal Recall | Macro-F1 | $\kappa$ | ROC-AUC | Study $\kappa$ |
+|------------|-----------|----------|-----------------|----------|----------|---------|----------------|
+| `final_seed42` | 0.45 | 0.7663 | 0.7300 | 0.7590 | 0.5181 | 0.8361 | 0.5567 |
+| `final_seed123` | 0.45 | 0.7782 | 0.6521 | 0.7635 | 0.5288 | 0.8401 | 0.5878 |
+| **`final_seed2025` (selected)** | **0.45** | **0.7818** | **0.6805** | **0.7697** | **0.5401** | **0.8380** | **0.5956** |
+| **Mean $\pm$ Std (3 seeds)** | **0.45** | **0.7754 $\pm$ 0.0081** | **0.6875 $\pm$ 0.0394** | **0.7641 $\pm$ 0.0054** | **0.5290 $\pm$ 0.0110** | **0.8381 $\pm$ 0.0020** | **0.5800 $\pm$ 0.0206** |
+
+> Full hyperparameter sweeps (`experiments/tuning_summary.csv`), ablations (`experiments/ablation_notes.md`), and per-body-part breakdowns (`experiments/body_part_breakdown.csv`) are documented in [report/report.pdf](report/report.pdf) and [notebooks/02_results.ipynb](notebooks/02_results.ipynb).
+
+---
 
 ## Repository Structure
 
 ```
 aie231-mura-abnormality-triage/
 ├── README.md
-├── requirements.txt
+├── requirements.txt                 # Pinned package versions
 ├── pytest.ini
+├── .github/workflows/tests.yml      # GitHub Actions CI running pytest
 ├── configs/
-│   ├── base.yaml
-│   ├── exp_baseline.yaml
-│   ├── exp_custom_cnn.yaml          # Model A (Custom CNN)
-│   ├── exp_resnet50_frozen.yaml     # Model B (Frozen ResNet-50)
-│   └── exp_resnet50_finetune.yaml   # Model C (Fine-tuned ResNet-50)
+│   ├── base.yaml                    # Shared paths, split, and image preprocessing
+│   ├── exp_baseline.yaml            # Majority & logistic regression baselines
+│   ├── exp_custom_cnn.yaml          # Model A (Custom CNN from scratch)
+│   ├── exp_resnet50_frozen.yaml     # Model B (Frozen ResNet-50 + head)
+│   ├── exp_resnet50_finetune.yaml   # Model C (ResNet-50 conv5 fine-tuned)
+│   ├── exp_ablation_*.yaml          # Augmentation and class-weight ablation configs
+│   └── exp_final.yaml               # Frozen final configuration (seed 2025, thr 0.45)
 ├── data/
 │   ├── download_mura.py             # Download & integrity verification
 │   └── README.md
 ├── notebooks/
 │   ├── 01_eda.ipynb                 # Executed EDA + baseline benchmark
-│   └── 02_results.ipynb
+│   ├── 02_results.ipynb             # Complete validation, test & error analysis
+│   └── colab_role*.ipynb            # Reproducible Colab runners for sweeps/ablations
 ├── src/
-│   ├── __init__.py
-│   ├── data.py                      # Leak-free splitting, cleaning, tf.data
-│   ├── models.py                    # Baselines + Models B & C (ResNet-50)
-│   ├── train.py                     # One-command training CLI
+│   ├── data.py                      # Leak-free patient splitting, cleaning, tf.data
+│   ├── models.py                    # Baselines, Model A, Models B & C (ResNet-50)
+│   ├── train.py                     # Unified CLI training & experiment runner
+│   ├── logger.py                    # Unified CSV experiment logging & learning curves
 │   ├── param_count.py               # Hand parameter-count formulas vs Keras summary()
-│   ├── gradient_tape_step.py        # Manual tf.GradientTape training step
-│   ├── evaluate.py                  # Metrics, confusion matrix, ROC, errors
-│   └── predict.py                   # Single-image inference
-├── tests/
-│   ├── test_pipeline.py
-│   └── test_models_bc.py
+│   ├── gradient_tape_step.py        # Manual tf.GradientTape training step verification
+│   ├── evaluate.py                  # Metrics, confusion matrix, ROC, study & test eval
+│   ├── body_part_analysis.py        # Per-body-part validation breakdown & plots
+│   ├── tune_threshold.py            # Validation operating-threshold sweep (0.45 rule)
+│   ├── predict.py                   # Single-image inference (shared preprocessing)
+│   └── measure_inference.py         # Model size & median latency benchmark
+├── tests/                           # 9 pytest modules (leakage, models, hooks, app)
 ├── experiments/
-│   ├── experiment_log.csv           # Checkpoint 2 baseline log
-│   ├── log.csv                      # Milestone 3+ neural network log
-│   ├── baseline_results.csv
+│   ├── log.csv                      # Master neural-network experiment log
+│   ├── final_3seed_summary.csv      # 3-seed validation table (mean ± std)
+│   ├── tuning_summary.csv           # Role 5 optimizer / LR / batch-size sweeps
+│   ├── eval/                        # Validation metrics, plots, and probabilities
+│   ├── eval_test/                   # Locked held-out test results & 40-image error grids
 │   ├── history/                     # Per-epoch Keras training histories
-│   ├── gradient_tape/               # GradientTape step loss logs & curve
-│   └── *.png                        # Saved EDA & baseline plots
-├── models/
+│   └── inference.json               # Measured latency & disk size
+├── models/                          # Place downloaded final_model.keras here (gitignored)
 ├── app/
-│   └── app.py
+│   └── app.py                       # Live Gradio triage demo
 └── report/
-    ├── README.md
-    └── models_b_c.md                # Architecture choices & hand parameter tables
+    ├── report.pdf                   # 8-page IEEE conference technical report
+    ├── slides.pdf                   # 13-slide final presentation deck
+    ├── demo_screenshot.png          # Live Gradio demo screenshot
+    └── models_b_c.md                # Full layer-by-layer hand parameter count tables
 ```
 
+---
+
 ## Setup & Reproduction
+
+### 1. Install dependencies & verify dataset
 
 ```bash
 git clone https://github.com/Jolynenotsobad/aie231-mura-abnormality-triage.git
@@ -109,34 +140,56 @@ cd aie231-mura-abnormality-triage
 pip install -r requirements.txt
 ```
 
-Verify the local dataset (`MURA-v1.1` extracted under `data/` or set `MURA_DATA_DIR`):
+Extract `MURA-v1.1` under `data/MURA-v1.1` (or set `MURA_DATA_DIR`), then verify integrity and run the unit test suite:
 
 ```bash
 python data/download_mura.py --verify --data-root data/MURA-v1.1
+pytest -v tests/
 ```
 
-Run unit tests, Checkpoint 2 baselines, and Milestone 3 model training:
+### 2. Reproduce the final model & held-out test metrics
+
+Train the frozen final configuration (`seed=2025`) and evaluate once on the held-out test split at threshold `0.45`:
 
 ```bash
-pytest -v tests/
-python -m src.train --config configs/exp_baseline.yaml --baseline
-python -m src.train --config configs/exp_custom_cnn.yaml
-python -m src.train --config configs/exp_resnet50_frozen.yaml
-python -m src.train --config configs/exp_resnet50_finetune.yaml
+python -m src.train --config configs/exp_final.yaml --seed 2025 --run-id final_seed2025 --save-path models/final_model.keras
+python -m src.evaluate --config configs/exp_final.yaml --model models/final_model.keras --name final_model --split test --threshold 0.45
+```
+
+*(Alternatively, download the pre-trained `final_model.keras` (`210.7 MB`) directly from the [GitHub `v1.0` Release](https://github.com/Jolynenotsobad/aie231-mura-abnormality-triage/releases/tag/v1.0) into `models/final_model.keras` and run the `src.evaluate` command above.)*
+
+### 3. Reproduce baselines, hand parameter counts & `GradientTape` check
+
+```bash
+python -m src.evaluate --config configs/exp_baseline.yaml --baselines --split test
 python -m src.param_count --model b
 python -m src.gradient_tape_step --config configs/exp_resnet50_frozen.yaml --steps 15
 ```
 
+### 4. Single-image inference & live Gradio demo
+
+```bash
+# Single X-ray prediction via CLI
+python -m src.predict --image path/to/xray.png --model models/final_model.keras --threshold 0.45
+
+# Launch the interactive Gradio demo (default threshold = 0.45)
+python app/app.py --model models/final_model.keras --threshold 0.45
+```
+
+---
+
 ## Team & Roles
 
-| Role | Owner | Work Package |
-|------|-------|-------------|
-| 1. Tech Lead | `@Jolynenotsobad` | Problem formulation, repo structure, configs, `train.py`, PR merges, final results table |
-| 2. Data Engineer | `@xZiadBozu` | `src/data.py`, leak-free patient splits, augmentation, class-weight ablations |
-| 3. Baseline & Analysis Engineer | `@abdelrhmanwael000` | EDA notebook, baselines, Model A (`src/models.py`) |
-| 4. Model Architect | `@elserafyyousef4-tech` | Models B & C (`src/models.py`), `src/param_count.py`, `src/gradient_tape_step.py`, `report/models_b_c.md` |
-| 5. Experimentation Engineer | `Ahmed Abdelaziz` | `src/logger.py`, learning-curve plots, optimizer comparison runs |
-| 6. Evaluation & Deployment Engineer | `@abdelrahman77mohammad-ops` | `src/evaluate.py`, `src/predict.py`, error analysis, demo app |
+| Role | Member | Work Package |
+|------|--------|--------------|
+| 1. Tech Lead | Abdelrahman Bassem (`@Jolynenotsobad`) | Problem formulation, repository structure, configs, `src/train.py`, PR reviews & merges, final 3-seed training (`exp_final.yaml`) |
+| 2. Data Engineer | Ziad Khaled (`@xZiadBozu`) | `src/data.py`, leak-free patient splits, augmentation & class-weight ablations |
+| 3. Baseline & Analysis Engineer | Abdelrahman Wael (`@abdelrhmanwael000`) | EDA notebook (`01_eda.ipynb`), baselines, Model A (`CustomCNN`) & body-part analysis |
+| 4. Model Architect | Youssef Elserafy (`@elserafyyousef4-tech`) | Models B & C (`src/models.py`), `src/param_count.py`, `src/gradient_tape_step.py`, head/dropout/activation ablations |
+| 5. Experimentation Engineer | Ahmed Abdelaziz (`@ahmedhendy7`) | `src/logger.py`, learning-curve plots, optimizer / learning-rate / batch-size sweeps |
+| 6. Evaluation & Deployment Engineer | Abdelrahman Mohamed (`@abdelrahman77mohammad-ops`) | `src/evaluate.py`, `src/predict.py`, threshold tuning, test evaluation, 40-image error analysis, Gradio demo, report & slides |
+
+---
 
 ## Citation & Ethics
 
@@ -149,4 +202,4 @@ python -m src.gradient_tape_step --config configs/exp_resnet50_frozen.yaml --ste
 }
 ```
 
-This model is a **course project** and is **not a clinical diagnostic tool**.
+This model is a **course project (AIE231)** and is **not a clinical diagnostic tool**.
