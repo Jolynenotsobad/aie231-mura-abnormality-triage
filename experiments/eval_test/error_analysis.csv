@@ -1,0 +1,41 @@
+image_path,study_id,body_part,label,prob_abnormal,pred,error,group,reason
+MURA-v1.1/train/XR_WRIST/patient03728/study1_negative/image1.png,XR_WRIST/patient03728/study1_negative,XR_WRIST,0,0.9998438358306884,1,0.9998438358306884,worst,cast or splint
+MURA-v1.1/train/XR_WRIST/patient02969/study1_negative/image2.png,XR_WRIST/patient02969/study1_negative,XR_WRIST,0,0.9993497729301452,1,0.9993497729301452,worst,metal hardware
+MURA-v1.1/train/XR_SHOULDER/patient02653/study1_negative/image4.png,XR_SHOULDER/patient02653/study1_negative,XR_SHOULDER,0,0.9992828369140624,1,0.9992828369140624,worst,metal hardware
+MURA-v1.1/train/XR_WRIST/patient08979/study1_negative/image3.png,XR_WRIST/patient08979/study1_negative,XR_WRIST,0,0.999065101146698,1,0.999065101146698,worst,metal hardware
+MURA-v1.1/train/XR_WRIST/patient05932/study1_negative/image4.png,XR_WRIST/patient05932/study1_negative,XR_WRIST,0,0.9987126588821412,1,0.9987126588821412,worst,metal hardware
+MURA-v1.1/train/XR_WRIST/patient03728/study1_negative/image2.png,XR_WRIST/patient03728/study1_negative,XR_WRIST,0,0.9986509680747986,1,0.9986509680747986,worst,cast or splint
+MURA-v1.1/train/XR_WRIST/patient08184/study1_negative/image1.png,XR_WRIST/patient08184/study1_negative,XR_WRIST,0,0.9985942244529724,1,0.9985942244529724,worst,metal hardware
+MURA-v1.1/train/XR_WRIST/patient08979/study1_negative/image1.png,XR_WRIST/patient08979/study1_negative,XR_WRIST,0,0.9979669451713562,1,0.9979669451713562,worst,metal hardware
+MURA-v1.1/train/XR_WRIST/patient05932/study1_negative/image2.png,XR_WRIST/patient05932/study1_negative,XR_WRIST,0,0.9978721141815186,1,0.9978721141815186,worst,metal hardware
+MURA-v1.1/train/XR_WRIST/patient08979/study1_negative/image2.png,XR_WRIST/patient08979/study1_negative,XR_WRIST,0,0.997515082359314,1,0.997515082359314,worst,metal hardware
+MURA-v1.1/train/XR_WRIST/patient02969/study1_negative/image1.png,XR_WRIST/patient02969/study1_negative,XR_WRIST,0,0.9975014328956604,1,0.9975014328956604,worst,metal hardware
+MURA-v1.1/train/XR_WRIST/patient02969/study1_negative/image3.png,XR_WRIST/patient02969/study1_negative,XR_WRIST,0,0.9973955154418944,1,0.9973955154418944,worst,metal hardware
+MURA-v1.1/train/XR_ELBOW/patient06122/study1_negative/image3.png,XR_ELBOW/patient06122/study1_negative,XR_ELBOW,0,0.9972921013832092,1,0.9972921013832092,worst,metal hardware
+MURA-v1.1/train/XR_WRIST/patient03226/study2_negative/image1.png,XR_WRIST/patient03226/study2_negative,XR_WRIST,0,0.9966561794281006,1,0.9966561794281006,worst,metal hardware
+MURA-v1.1/train/XR_SHOULDER/patient02147/study1_negative/image2.png,XR_SHOULDER/patient02147/study1_negative,XR_SHOULDER,0,0.9963062405586244,1,0.9963062405586244,worst,unusual view or exposure
+MURA-v1.1/train/XR_FINGER/patient04792/study1_negative/image3.png,XR_FINGER/patient04792/study1_negative,XR_FINGER,0,0.9962077140808104,1,0.9962077140808104,worst,metal hardware
+MURA-v1.1/train/XR_WRIST/patient03226/study2_negative/image2.png,XR_WRIST/patient03226/study2_negative,XR_WRIST,0,0.9959496259689332,1,0.9959496259689332,worst,metal hardware
+MURA-v1.1/train/XR_WRIST/patient05932/study1_negative/image3.png,XR_WRIST/patient05932/study1_negative,XR_WRIST,0,0.995263695716858,1,0.995263695716858,worst,metal hardware
+MURA-v1.1/train/XR_WRIST/patient08184/study1_negative/image3.png,XR_WRIST/patient08184/study1_negative,XR_WRIST,0,0.9949135780334472,1,0.9949135780334472,worst,metal hardware
+MURA-v1.1/train/XR_SHOULDER/patient02123/study1_negative/image2.png,XR_SHOULDER/patient02123/study1_negative,XR_SHOULDER,0,0.993806779384613,1,0.993806779384613,worst,metal hardware
+MURA-v1.1/train/XR_WRIST/patient04996/study1_positive/image2.png,XR_WRIST/patient04996/study1_positive,XR_WRIST,1,0.1404374986886978,0,0.8595625013113022,random,dark or low contrast
+MURA-v1.1/train/XR_SHOULDER/patient01862/study1_negative/image2.png,XR_SHOULDER/patient01862/study1_negative,XR_SHOULDER,0,0.4679307043552398,1,0.4679307043552398,random,no visible reason
+MURA-v1.1/train/XR_SHOULDER/patient02058/study1_negative/image1.png,XR_SHOULDER/patient02058/study1_negative,XR_SHOULDER,0,0.6272116303443909,1,0.6272116303443909,random,dark or low contrast
+MURA-v1.1/train/XR_ELBOW/patient05096/study1_positive/image1.png,XR_ELBOW/patient05096/study1_positive,XR_ELBOW,1,0.052882082760334,0,0.947117917239666,random,subtle finding
+MURA-v1.1/train/XR_WRIST/patient08227/study1_negative/image2.png,XR_WRIST/patient08227/study1_negative,XR_WRIST,0,0.6117672920227051,1,0.6117672920227051,random,no visible reason
+MURA-v1.1/train/XR_ELBOW/patient05044/study1_positive/image3.png,XR_ELBOW/patient05044/study1_positive,XR_ELBOW,1,0.1934647411108017,0,0.8065352588891983,random,subtle finding
+MURA-v1.1/train/XR_ELBOW/patient05444/study1_positive/image2.png,XR_ELBOW/patient05444/study1_positive,XR_ELBOW,1,0.4449097514152527,0,0.5550902485847473,random,unusual view or exposure
+MURA-v1.1/train/XR_SHOULDER/patient01800/study1_negative/image3.png,XR_SHOULDER/patient01800/study1_negative,XR_SHOULDER,0,0.7236019968986511,1,0.7236019968986511,random,unusual view or exposure
+MURA-v1.1/train/XR_SHOULDER/patient02653/study1_negative/image2.png,XR_SHOULDER/patient02653/study1_negative,XR_SHOULDER,0,0.8582304120063782,1,0.8582304120063782,random,metal hardware
+MURA-v1.1/train/XR_FINGER/patient04887/study1_negative/image2.png,XR_FINGER/patient04887/study1_negative,XR_FINGER,0,0.8425987958908081,1,0.8425987958908081,random,unusual view or exposure
+MURA-v1.1/train/XR_SHOULDER/patient01200/study1_positive/image1.png,XR_SHOULDER/patient01200/study1_positive,XR_SHOULDER,1,0.1047083586454391,0,0.8952916413545609,random,dark or low contrast
+MURA-v1.1/train/XR_SHOULDER/patient01152/study1_positive/image2.png,XR_SHOULDER/patient01152/study1_positive,XR_SHOULDER,1,0.2773696780204773,0,0.7226303219795227,random,unusual view or exposure
+MURA-v1.1/train/XR_ELBOW/patient04999/study1_positive/image3.png,XR_ELBOW/patient04999/study1_positive,XR_ELBOW,1,0.399551659822464,0,0.600448340177536,random,subtle finding
+MURA-v1.1/train/XR_SHOULDER/patient01664/study1_negative/image1.png,XR_SHOULDER/patient01664/study1_negative,XR_SHOULDER,0,0.710776686668396,1,0.710776686668396,random,metal hardware
+MURA-v1.1/train/XR_SHOULDER/patient00920/study1_positive/image2.png,XR_SHOULDER/patient00920/study1_positive,XR_SHOULDER,1,0.1104075759649276,0,0.8895924240350724,random,dark or low contrast
+MURA-v1.1/train/XR_ELBOW/patient05045/study1_positive/image1.png,XR_ELBOW/patient05045/study1_positive,XR_ELBOW,1,0.0837044641375541,0,0.9162955358624459,random,subtle finding
+MURA-v1.1/train/XR_WRIST/patient07145/study1_positive/image1.png,XR_WRIST/patient07145/study1_positive,XR_WRIST,1,0.1237317994236946,0,0.8762682005763054,random,subtle finding
+MURA-v1.1/train/XR_HAND/patient09826/study1_positive/image3.png,XR_HAND/patient09826/study1_positive,XR_HAND,1,0.2752723395824432,0,0.7247276604175568,random,dark or low contrast
+MURA-v1.1/train/XR_SHOULDER/patient01092/study1_positive/image2.png,XR_SHOULDER/patient01092/study1_positive,XR_SHOULDER,1,0.3506655395030975,0,0.6493344604969025,random,dark or low contrast
+MURA-v1.1/train/XR_SHOULDER/patient00063/study1_positive/image2.png,XR_SHOULDER/patient00063/study1_positive,XR_SHOULDER,1,0.2736919820308685,0,0.7263080179691315,random,dark or low contrast
