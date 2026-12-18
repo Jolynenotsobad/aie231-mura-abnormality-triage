@@ -104,6 +104,8 @@ probability of both classes and the time it took. The threshold starts at 0.45 a
 shows the trade-off between missed abnormalities and false alarms. The page says that it is a course project and not a
 medical device.
 
+![demo](demo_screenshot.png)
+
 ### 7.3 Speed and size
 
 | model | size on disk | median time per image | mean time per image | hardware |
