@@ -11,6 +11,10 @@ the validation split. Usage:
 
     python -m src.evaluate --config configs/exp_resnet50_frozen.yaml --model models/model_b.keras --name model_b
 
+Checkpoint 4 also saves P(abnormal) of every image and can score the Checkpoint 2 baselines:
+
+    python -m src.evaluate --config configs/exp_baseline.yaml --baselines --split val
+
 Authors: Team — Evaluation & Deployment Engineer work package.
 """
 
@@ -236,6 +240,14 @@ def predict_probs(model, ds) -> np.ndarray:
     return out.reshape(-1)
 
 
+def save_probs(df: pd.DataFrame, y_prob: np.ndarray, csv_path: str) -> None:
+    """Save P(abnormal) of every image (same columns as val_probs.csv of tune_threshold)."""
+    out = df[["image_path", "study_id", "body_part", "label"]].reset_index(drop=True)
+    out["prob_abnormal"] = np.asarray(y_prob, dtype=float)
+    os.makedirs(os.path.dirname(csv_path) or ".", exist_ok=True)
+    out.to_csv(csv_path, index=False)
+
+
 def worst_predictions(df: pd.DataFrame, y_prob: np.ndarray, k: int = 20, threshold: float = 0.5) -> pd.DataFrame:
     """Return the k images where the model was most wrong.
 
@@ -286,17 +298,22 @@ def evaluate_model(
     threshold: float = 0.5,
     out_dir: Optional[str] = None,
     show: bool = True,
+    probs_path: Optional[str] = None,
 ):
     """Evaluate a trained model on a split (use validation, not test).
 
     ``ds`` must not be shuffled so the predictions line up with the rows of ``df``
     (this is the case for val_ds from data.make_tf_datasets).
+    ``probs_path`` is an optional CSV for P(abnormal) of every image.
 
     Returns (results dict, dataframe of the 20 worst predictions).
     """
     y_prob = predict_probs(model, ds)
     if len(y_prob) != len(df):
         raise ValueError(f"got {len(y_prob)} predictions but df has {len(df)} rows")
+    if probs_path:
+        # saved before the metrics and plots, so an error there does not lose the predictions
+        save_probs(df, y_prob, probs_path)
 
     y_true = df["label"].values.astype(int)
     y_pred = (y_prob >= threshold).astype(int)
@@ -371,10 +388,51 @@ def resolve_eval_paths(split: str, name: str) -> tuple[str, str]:
     raise ValueError(f"Unsupported split {split!r}. Choose 'val' or 'test'.")
 
 
+def evaluate_baselines(train_df: pd.DataFrame, df: pd.DataFrame, split: str, seed: int = 42) -> list[dict]:
+    """Fit the Checkpoint 2 baselines on train and evaluate them on a split at threshold 0.5."""
+    from src.data import load_flattened_images
+    from src.models import LogisticBaseline, MajorityBaseline
+
+    X_train, y_train = load_flattened_images(train_df, size=(64, 64))
+    X, _ = load_flattened_images(df, size=(64, 64))
+
+    all_results = []
+    for baseline in (
+        MajorityBaseline(),
+        LogisticBaseline(class_weight=None, seed=seed),
+        LogisticBaseline(class_weight="balanced", seed=seed),
+    ):
+        baseline.fit(X_train, y_train)
+        out_dir, summary_csv = resolve_eval_paths(split, baseline.name)
+        results, _ = evaluate_model(
+            _SklearnModel(baseline),
+            X,
+            df,
+            name=baseline.name,
+            out_dir=out_dir,
+            show=False,
+            probs_path=os.path.join(out_dir, f"{split}_probs.csv"),
+        )
+        save_summary_row(results, csv_path=summary_csv)
+        all_results.append(results)
+    return all_results
+
+
+class _SklearnModel:
+    """Gives a baseline the same predict() as a Keras softmax model."""
+
+    def __init__(self, baseline) -> None:
+        self.baseline = baseline
+
+    def predict(self, X, verbose=0) -> np.ndarray:
+        return self.baseline.predict_proba(X)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Evaluate a saved model on the validation or held-out test split")
     parser.add_argument("--config", type=str, required=True, help="config used to train the model")
-    parser.add_argument("--model", type=str, required=True, help="path to the saved .keras model")
+    parser.add_argument("--model", type=str, help="path to the saved .keras model")
+    parser.add_argument("--baselines", action="store_true", help="evaluate the Checkpoint 2 baselines instead of --model")
     parser.add_argument("--name", type=str, default=None, help="name used for the output folder")
     parser.add_argument("--data-root", type=str, default=None)
     parser.add_argument("--threshold", type=float, default=0.5)
@@ -386,21 +444,28 @@ def main() -> None:
         help="Dataset split to evaluate ('val' for tuning/selection; 'test' ONCE after final freeze)",
     )
     args = parser.parse_args()
-
-    import tensorflow as tf
+    if bool(args.model) == args.baselines:
+        parser.error("give either --model or --baselines")
 
     from src.data import load_config, prepare_data
 
-    name = args.name or os.path.splitext(os.path.basename(args.model))[0]
     cfg = load_config(args.config)
+    if args.split == "test":
+        print("\n[HELD-OUT TEST SPLIT] Running final frozen evaluation — do NOT tune on these results.")
+
+    if args.baselines:
+        data = prepare_data(cfg=cfg, data_root=args.data_root, build_tf=False)
+        evaluate_baselines(data["train_df"], data[f"{args.split}_df"], args.split, seed=int(cfg.get("seed", 42)))
+        print(f"saved the baselines to {os.path.dirname(resolve_eval_paths(args.split, 'x')[1])}")
+        return
+
+    import tensorflow as tf
+
+    name = args.name or os.path.splitext(os.path.basename(args.model))[0]
     data = prepare_data(cfg=cfg, data_root=args.data_root, build_tf=True)
     model = tf.keras.models.load_model(args.model, compile=False)
 
-    if args.split == "test":
-        print("\n[HELD-OUT TEST SPLIT] Running final frozen evaluation — do NOT tune on these results.")
-        ds, df = data["test_ds"], data["test_df"]
-    else:
-        ds, df = data["val_ds"], data["val_df"]
+    ds, df = data[f"{args.split}_ds"], data[f"{args.split}_df"]
 
     out_dir, summary_csv = resolve_eval_paths(args.split, name)
     results, _ = evaluate_model(
@@ -411,6 +476,7 @@ def main() -> None:
         threshold=args.threshold,
         out_dir=out_dir,
         show=False,
+        probs_path=os.path.join(out_dir, f"{args.split}_probs.csv"),
     )
     save_summary_row(results, csv_path=summary_csv)
     print(f"saved plots and metrics to {out_dir} (summary: {summary_csv})")
