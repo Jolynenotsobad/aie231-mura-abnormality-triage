@@ -36,12 +36,13 @@ validation and it is the one evaluated on test:
 |---|---|---|---|---|---|---|
 | Majority class | 0.598 | 0.000 | 0.000 | 1.000 | 0.374 | 0.500 |
 | Logistic regression (balanced) | 0.541 | 0.068 | 0.505 | 0.565 | 0.532 | 0.548 |
+| A: custom CNN | 0.621 | 0.199 | 0.481 | 0.716 | 0.599 | 0.646 |
 | B: frozen ResNet-50 | 0.727 | 0.402 | 0.511 | 0.872 | 0.696 | 0.778 |
 | **Final model, threshold 0.45** | **0.782** | **0.539** | **0.671** | 0.858 | **0.769** | **0.826** |
 
 The test results are very close to validation (kappa 0.539 vs 0.540, abnormal recall 0.671 vs 0.680). The final model finds 357
 more abnormal images than B for 47 more false alarms, partly because of its lower threshold. It still misses 735 of the 2,232
-abnormal images. At study level the kappa is 0.591 and the abnormal recall 0.691. Model A was not evaluated on test.
+abnormal images. At study level the kappa is 0.591 and the abnormal recall 0.691.
 
 ### 6.2 Decision threshold
 
