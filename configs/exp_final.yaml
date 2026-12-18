@@ -1,0 +1,75 @@
+# ──────────────────────────────────────────────────────────────
+# exp_final.yaml — Frozen final configuration (Phase 4 Stage 2)
+# ──────────────────────────────────────────────────────────────
+# Selected strictly on the patient-grouped validation split:
+#   - Architecture: Model C (ResNet-50, conv5 fine-tuned, BN frozen)
+#   - Head:         Dense(256, relu) + Dropout(0.3)  [Role 4, PR #15]
+#   - Data/Balance: Augmentation ON + Class Weights ON [Role 2, PR #14]
+#   - Optimization: Adam (lr=1e-5), batch_size=32, 5 epochs [Role 5, PR #21]
+#   - Threshold:    0.45 agreed on validation [Role 6, PR #13]
+#
+# Run 3 seeds (validation only):
+#   python -m src.train --config configs/exp_final.yaml --seed 42   --run-id final_seed42   --author "Tech Lead"
+#   python -m src.train --config configs/exp_final.yaml --seed 123  --run-id final_seed123  --author "Tech Lead"
+#   python -m src.train --config configs/exp_final.yaml --seed 2025 --run-id final_seed2025 --author "Tech Lead"
+
+data:
+  root_dir: "data/MURA-v1.1"
+  train_labels: "train_labeled_studies.csv"
+  valid_labels: "valid_labeled_studies.csv"
+  train_image_paths: "train_image_paths.csv"
+  valid_image_paths: "valid_image_paths.csv"
+
+image:
+  target_size: [224, 224]
+  color_mode: "rgb"
+  rescale: 0.00392156862745098
+
+split:
+  val_fraction: 0.15
+  test_fraction: 0.15
+  random_seed: 42
+  stratify: true
+  group_by_patient: true
+
+imbalance:
+  use_class_weights: true
+
+augmentation:
+  enabled: true
+  rotation_range: 20
+  horizontal_flip: true
+  width_shift_range: 0.1
+  height_shift_range: 0.1
+  zoom_range: 0.1
+  fill_mode: "nearest"
+
+training:
+  batch_size: 32
+  epochs: 5
+  optimizer: "adam"
+  learning_rate: 0.00001
+  early_stopping:
+    monitor: "val_loss"
+    patience: 3
+    restore_best_weights: true
+
+model:
+  name: "resnet50_finetune"
+  backbone: "resnet50"
+  freeze_base: false
+  unfreeze_from: "conv5_block1_1_conv"
+  dense_units: 256
+  activation: "relu"
+  dropout_rate: 0.3
+  save_path: "models/final_model.keras"
+
+evaluation:
+  threshold: 0.45
+
+logging:
+  run_id: "final_seed42"
+  author: "Tech Lead"
+  log_path: "experiments/log.csv"
+
+seed: 42
