@@ -1,0 +1,203 @@
+{
+  "model": "MajorityBaseline",
+  "threshold": 0.5,
+  "n_images": 5554,
+  "accuracy": 0.5981274756931941,
+  "normal_recall": 1.0,
+  "precision": 0.0,
+  "recall": 0.0,
+  "f1": 0.0,
+  "macro_f1": 0.3742676881478143,
+  "kappa": 0.0,
+  "auc": 0.5,
+  "per_class": {
+    "Normal": {
+      "precision": 0.5981274756931941,
+      "recall": 1.0,
+      "f1": 0.7485353762956286,
+      "support": 3322
+    },
+    "Abnormal": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "support": 2232
+    }
+  },
+  "confusion_matrix": [
+    [
+      3322,
+      0
+    ],
+    [
+      2232,
+      0
+    ]
+  ],
+  "study_level": {
+    "accuracy": 0.6140524492825334,
+    "normal_recall": 1.0,
+    "precision": 0.0,
+    "recall": 0.0,
+    "f1": 0.0,
+    "macro_f1": 0.3804414469650521,
+    "kappa": 0.0,
+    "auc": 0.5
+  },
+  "by_body_part": {
+    "XR_ELBOW": {
+      "n_images": 738,
+      "accuracy": 0.5677506775067751,
+      "normal_recall": 1.0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "macro_f1": 0.3621434745030251,
+      "kappa": 0.0,
+      "auc": 0.5,
+      "n_studies": 261,
+      "study_level": {
+        "accuracy": 0.6053639846743295,
+        "normal_recall": 1.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "macro_f1": 0.37708830548926014,
+        "kappa": 0.0,
+        "auc": 0.5
+      }
+    },
+    "XR_FINGER": {
+      "n_images": 771,
+      "accuracy": 0.603112840466926,
+      "normal_recall": 1.0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "macro_f1": 0.3762135922330097,
+      "kappa": 0.0,
+      "auc": 0.5,
+      "n_studies": 292,
+      "study_level": {
+        "accuracy": 0.6472602739726028,
+        "normal_recall": 1.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "macro_f1": 0.39293139293139295,
+        "kappa": 0.0,
+        "auc": 0.5
+      }
+    },
+    "XR_FOREARM": {
+      "n_images": 251,
+      "accuracy": 0.6334661354581673,
+      "normal_recall": 1.0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "macro_f1": 0.3878048780487805,
+      "kappa": 0.0,
+      "auc": 0.5,
+      "n_studies": 127,
+      "study_level": {
+        "accuracy": 0.6692913385826772,
+        "normal_recall": 1.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "macro_f1": 0.4009433962264151,
+        "kappa": 0.0,
+        "auc": 0.5
+      }
+    },
+    "XR_HAND": {
+      "n_images": 841,
+      "accuracy": 0.7431629013079667,
+      "normal_recall": 1.0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "macro_f1": 0.42633015006821284,
+      "kappa": 0.0,
+      "auc": 0.5,
+      "n_studies": 301,
+      "study_level": {
+        "accuracy": 0.7508305647840532,
+        "normal_recall": 1.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "macro_f1": 0.428842504743833,
+        "kappa": 0.0,
+        "auc": 0.5
+      }
+    },
+    "XR_HUMERUS": {
+      "n_images": 178,
+      "accuracy": 0.5561797752808989,
+      "normal_recall": 1.0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "macro_f1": 0.3574007220216607,
+      "kappa": 0.0,
+      "auc": 0.5,
+      "n_studies": 84,
+      "study_level": {
+        "accuracy": 0.5595238095238095,
+        "normal_recall": 1.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "macro_f1": 0.35877862595419846,
+        "kappa": 0.0,
+        "auc": 0.5
+      }
+    },
+    "XR_SHOULDER": {
+      "n_images": 1239,
+      "accuracy": 0.5044390637610977,
+      "normal_recall": 1.0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "macro_f1": 0.33530042918454933,
+      "kappa": 0.0,
+      "auc": 0.5,
+      "n_studies": 420,
+      "study_level": {
+        "accuracy": 0.4738095238095238,
+        "normal_recall": 1.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "macro_f1": 0.32148626817447495,
+        "kappa": 0.0,
+        "auc": 0.5
+      }
+    },
+    "XR_WRIST": {
+      "n_images": 1536,
+      "accuracy": 0.60546875,
+      "normal_recall": 1.0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "macro_f1": 0.3771289537712895,
+      "kappa": 0.0,
+      "auc": 0.5,
+      "n_studies": 536,
+      "study_level": {
+        "accuracy": 0.628731343283582,
+        "normal_recall": 1.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "macro_f1": 0.38602520045819017,
+        "kappa": 0.0,
+        "auc": 0.5
+      }
+    }
+  }
+}
