@@ -25,6 +25,10 @@ Pretrained features give the biggest improvement (A to B, +0.24 kappa), and fine
 its numbers are not the limit of that architecture. Averaging the probabilities of all views of a study raises the kappa
 of Model C from 0.524 to 0.576.
 
+The ablations (section 5, details in `report/models_b_c.md`) point the same way. Changing the units, dropout or activation of
+the head on the frozen base keeps kappa between 0.438 and 0.466. With the same head, epochs and seed, fine-tuning conv5
+raises kappa from 0.448 to 0.518 and abnormal recall from 0.581 to 0.721.
+
 ### 6.2 Decision threshold
 
 In triage a missed abnormal image costs more than a false alarm, so we looked at thresholds below 0.5 on validation. We
@@ -46,6 +50,9 @@ Compared with 0.5, abnormal recall goes from 0.651 to 0.685 (75 more abnormal im
 
 Model C at threshold 0.45. The hand is the weakest part: more than half of the abnormal hands are missed. For the shoulder
 the model does the opposite and flags 43% of the normal images.
+
+`report/body_part_analysis.md` has the same breakdown for A, B and C at threshold 0.5. It uses `model_c_ablation_base` as C,
+so the numbers differ, but hand and shoulder are the problem parts there too. TODO: keep one table, for the final model.
 
 ### 6.4 Error analysis
 
