@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>MURA Abnormality Triage</title>
+<style>
+@page{size:Letter;margin:0.75in 0.65in 0.8in}
+body{font:10pt/1.2 "Times New Roman",serif;margin:0;color:#000}
+h1{font-size:22pt;font-weight:normal;text-align:center;margin:0 0 8pt;line-height:1.1}
+.au{text-align:center;font-size:10.5pt;margin-bottom:12pt}
+.cols{column-count:2;column-gap:0.25in;text-align:justify;hyphens:auto}
+h2{font-size:10pt;font-weight:normal;font-variant:small-caps;text-align:center;margin:9pt 0 4pt;break-after:avoid}
+h3{font-size:10pt;font-weight:normal;font-style:italic;text-align:left;margin:6pt 0 2pt;break-after:avoid}
+p{margin:0 0 4pt;text-indent:1em}.abs{font-weight:bold;font-size:9pt;text-indent:0}
+ul,ol{margin:2pt 0 4pt;padding-left:1.4em}li{margin-bottom:1.5pt}
+table{border-collapse:collapse;width:100%;font-size:8pt;margin:2pt 0 8pt;text-align:center;line-height:1.15}
+th,td{padding:1.6pt 2pt}thead th{border-top:1pt solid;border-bottom:.6pt solid}tbody tr:last-child td{border-bottom:1pt solid}td:first-child,th:first-child{text-align:left}
+.t{break-inside:avoid}.cap{font-size:8pt;text-align:center;font-variant:small-caps;margin:6pt 0 2pt;text-indent:0}
+figure{margin:6pt 0;break-inside:avoid;text-align:center}figure img{width:100%}figcaption{font-size:8pt;text-align:left;margin-top:2pt}
+.w{column-span:all;margin:8pt 0}.ref{font-size:8pt}.ref p{text-indent:-1.6em;padding-left:1.6em;margin-bottom:2pt}
+</style></head><body>
+<h1>Abnormality Triage of Musculoskeletal X-rays<br>with Convolutional Networks on MURA</h1>
+<div class="au">Abdelrahman Bassem, Ziad Khaled, Abdelrahman Wael, Youssef Elserafy, Ahmed Abdelaziz, Abdelrahman Mohamed<br><i>AIE231 Neural Networks, Faculty of Computer Science &amp; Engineering, Alamein International University</i></div>
+<div class="cols">
+<p class="abs"><i>Abstract</i>&mdash;We classify X-rays of the upper limb as normal or abnormal, so that abnormal studies can be read first. We use MURA v1.1 with a patient-level split and compare two simple baselines, a custom CNN trained from scratch, a frozen ResNet-50 and a ResNet-50 with a fine-tuned last stage. All choices were made on the validation split. The final model is the fine-tuned ResNet-50 with a decision threshold of 0.45. On the held-out test split (5,554 images), used once, it reaches a Cohen's kappa of 0.539, accuracy 0.782, abnormal recall 0.671 and AUC 0.826, close to its validation results. It still misses a third of the abnormal images, and its most confident mistakes are normal studies that show metal hardware.</p>
+<h2>I. Introduction and Problem Statement</h2>
+<p>Emergency doctors and radiologists read long queues of X-rays, and a fracture that is found late can cause permanent damage. A model that marks probably abnormal studies could move them to the front of the queue. It would not replace the radiologist.</p>
+<p>We treat this as binary classification of single images. The input is an X-ray resized to 224&times;224 with 3 channels, the output is P(abnormal). The two errors do not cost the same: a missed abnormality delays treatment, while a false alarm only means that a normal study is read earlier.</p>
+<p>About 60% of the images are normal, so a model that always answers "normal" already has 0.594 accuracy on validation. For this reason our main metric is Cohen's kappa [2], which corrects for agreement by chance. We also report abnormal recall, macro-F1 and ROC AUC.</p>
+<h2>II. Dataset and Exploratory Analysis</h2>
+<h3>A. MURA v1.1</h3>
+<p>MURA [1] contains studies of seven upper-limb parts: elbow, finger, forearm, hand, humerus, shoulder and wrist. One study has one or more views and one label. The official training set has 36,808 images from 13,457 studies and 11,184 patients, 59.6% of them normal. The official validation set (3,197 images) was not used in this work.</p>
+<figure><img src="../experiments/eda_sample_images.png"><figcaption>Fig. 1. Sample X-rays from MURA for the two classes.</figcaption></figure>
+<h3>B. What we found</h3>
+<ul><li><b>Imbalance:</b> 59.6% normal and 40.4% abnormal images.</li>
+<li><b>Body parts differ:</b> 26.8% of the hand images are abnormal, but 49.7% of the shoulder images.</li>
+<li><b>Several images per patient:</b> 1,467 patients have more than one body part, so a random image split would leak patients between the splits.</li>
+<li><b>Mixed formats:</b> 60% grayscale and 40% RGB files, widths from 89 to 512 pixels and very different aspect ratios.</li>
+<li><b>Duplicates:</b> 4 byte-identical files, which we removed.</li></ul>
+<figure class="w"><img src="../experiments/eda_body_part_distribution.png" style="width:88%"><figcaption>Fig. 2. Images per body part and class.</figcaption></figure>
+<figure><img src="../experiments/eda_split_distribution.png"><figcaption>Fig. 3. The patient-level split keeps the class balance in the three parts.</figcaption></figure>
+<h2>III. Methodology</h2>
+<h3>A. Split and preprocessing</h3>
+<p>We split the cleaned official training set by patient, stratified by body part and label, into train (25,773 images), validation (5,477) and test (5,554). A test in the repository checks that no patient is in two splits. Images are converted to 3 channels, resized to 224&times;224 and scaled to 0&ndash;1.</p>
+<p>Only the training images are augmented: horizontal flip, rotation up to 20&deg;, shift and zoom up to 10%. Balanced class weights are computed from the training split only (0.84 for normal and 1.24 for abnormal).</p>
+<h3>B. Baselines</h3>
+<p>The first baseline always predicts the majority class. The second is logistic regression on 64&times;64 grayscale pixels, with and without balanced class weights.</p>
+<h3>C. Model A: custom CNN</h3>
+<p>Four blocks of 3&times;3 convolution, batch normalization [5], ReLU and pooling with 32, 64, 128 and 256 filters, then global average pooling, Dense(64), dropout [6] and one sigmoid unit. All weights are trained from scratch.</p>
+<h3>D. Models B and C: ResNet-50</h3>
+<p>Both use a ResNet-50 [3] with ImageNet [7] weights, global average pooling, Dense(256, ReLU), dropout and one sigmoid unit. The ImageNet normalization is a layer inside the model, so it cannot be forgotten at inference. In Model B the whole base is frozen. In Model C the last stage (conv5) is trained as well, with a learning rate of 1e-5. Batch normalization stays frozen, because the statistics of small batches would overwrite the ImageNet ones.</p>
+<p>Global average pooling keeps the head small: flattening the 7&times;7&times;2048 output would need 25.7 million weights in the first dense layer, while our whole head has 524,801.</p>
+<h3>E. Parameter counts by hand</h3>
+<p>We counted the parameters with Conv2D = (k<sub>h</sub>k<sub>w</sub>C<sub>in</sub>+1)C<sub>out</sub>, Dense = (n<sub>in</sub>+1)n<sub>out</sub> and BatchNorm = 4C. The convolutions of Model A have no bias. All counts equal the Keras summary; the full tables are in <i>report/models_b_c.md</i>.</p>
+<div class="t"><p class="cap">Table I. Model A, parameters by hand</p><table><thead><tr><th>Layer</th><th>Formula</th><th>Parameters</th></tr></thead><tbody>
+<tr><td>conv 1 + BN</td><td>3&middot;3&middot;3&middot;32 + 4&middot;32</td><td>992</td></tr><tr><td>conv 2 + BN</td><td>3&middot;3&middot;32&middot;64 + 4&middot;64</td><td>18,688</td></tr><tr><td>conv 3 + BN</td><td>3&middot;3&middot;64&middot;128 + 4&middot;128</td><td>74,240</td></tr><tr><td>conv 4 + BN</td><td>3&middot;3&middot;128&middot;256 + 4&middot;256</td><td>295,936</td></tr><tr><td>dense</td><td>(256+1)&middot;64</td><td>16,448</td></tr><tr><td>output</td><td>(64+1)&middot;1</td><td>65</td></tr><tr><td><b>total</b></td><td></td><td><b>406,369</b></td></tr></tbody></table></div>
+<div class="t"><p class="cap">Table II. ResNet-50 models, parameters by hand</p><table><thead><tr><th>Part</th><th>Formula</th><th>Parameters</th></tr></thead><tbody>
+<tr><td>conv1</td><td>(7&middot;7&middot;3+1)&middot;64 + 4&middot;64</td><td>9,728</td></tr><tr><td>conv2 (3 blocks)</td><td>76,928 + 2&middot;71,552</td><td>220,032</td></tr><tr><td>conv3 (4 blocks)</td><td>383,232 + 3&middot;282,368</td><td>1,230,336</td></tr><tr><td>conv4 (6 blocks)</td><td>1,520,128 + 5&middot;1,121,792</td><td>7,129,088</td></tr><tr><td>conv5 (3 blocks)</td><td>6,054,912 + 2&middot;4,471,808</td><td>14,998,528</td></tr><tr><td>Dense(256)</td><td>(2048+1)&middot;256</td><td>524,544</td></tr><tr><td>output</td><td>(256+1)&middot;1</td><td>257</td></tr><tr><td><b>total</b></td><td></td><td><b>24,112,513</b></td></tr></tbody></table></div>
+<p>Model B trains 524,801 of these parameters and Model C 15,478,273 (the conv5 convolutions and the head).</p>
+<h3>F. Loss and training step</h3>
+<p>The loss is binary cross-entropy, which fits one sigmoid output. We also wrote one training step by hand with <i>tf.GradientTape</i>. On one fixed batch of 32 images the loss went from 0.999 to 0.074 in 15 steps, so the gradients and updates work.</p>
+<h2>IV. Experiments</h2>
+<h3>A. Setup</h3>
+<p>The models were trained with TensorFlow/Keras, mostly on Google Colab GPUs. Every run has an id, a seed and a row in <i>experiments/log.csv</i>. All results in this section are on validation at threshold 0.5. Unless stated, a setting was run with one seed (42), so small differences should not be over-read.</p>
+<h3>B. Hyperparameter sweeps on Model A</h3>
+<div class="t"><p class="cap">Table III. Sweeps on Model A, 5 epochs (last epoch)</p><table><thead><tr><th>Setting</th><th>Val loss</th><th>Accuracy</th><th>Abn. recall</th><th>AUC</th></tr></thead><tbody>
+<tr><td>SGD, 1e-2</td><td>0.657</td><td>0.615</td><td>0.464</td><td>0.629</td></tr><tr><td>SGD + momentum, 1e-2</td><td>0.659</td><td>0.616</td><td>0.505</td><td>0.639</td></tr><tr><td>Adam, 1e-3</td><td>0.810</td><td>0.595</td><td>0.004</td><td>0.544</td></tr><tr><td><b>Adam, 1e-4</b></td><td><b>0.654</b></td><td><b>0.622</b></td><td>0.430</td><td><b>0.649</b></td></tr><tr><td>Adam, 1e-2</td><td>0.664</td><td>0.589</td><td>0.157</td><td>0.598</td></tr><tr><td>Adam, 1e-4, batch 16</td><td>0.762</td><td>0.598</td><td>0.046</td><td>0.616</td></tr><tr><td>Adam, 1e-4, batch 64</td><td>0.658</td><td>0.617</td><td><b>0.573</b></td><td>0.647</td></tr></tbody></table></div>
+<p>The batch size is 32 where it is not given. Adam [4] with 1e-3 was unstable and almost stopped predicting the abnormal class, and 1e-2 hardly learned. Adam with 1e-4 was the most stable. Batch 16 had the lowest loss of any single epoch (0.636) but jumped in the next one. After 5 epochs most runs were still under-trained. We kept Adam with a low learning rate and batch size 32.</p>
+<figure class="w"><img src="../experiments/tuning_comparison.png" style="width:78%"><figcaption>Fig. 4. Comparison of the optimizer, learning rate and batch size runs.</figcaption></figure>
+<h3>C. Ablations</h3>
+<div class="t"><p class="cap">Table IV. Ablations, one change per run</p><table><thead><tr><th>Run</th><th>Accuracy</th><th>Kappa</th><th>Abn. recall</th><th>AUC</th></tr></thead><tbody>
+<tr><td><b>C: base</b></td><td>0.767</td><td>0.518</td><td>0.721</td><td>0.833</td></tr><tr><td>C: no augmentation</td><td>0.753</td><td>0.492</td><td>0.727</td><td>0.825</td></tr><tr><td>C: no class weights</td><td>0.774</td><td>0.516</td><td>0.624</td><td>0.831</td></tr><tr><td><b>B: base</b> (256, ReLU, 0.3)</td><td>0.742</td><td>0.448</td><td>0.581</td><td>0.794</td></tr><tr><td>B: 64 units</td><td>0.744</td><td>0.438</td><td>0.512</td><td>0.795</td></tr><tr><td>B: 512 units</td><td>0.744</td><td>0.446</td><td>0.550</td><td>0.795</td></tr><tr><td>B: dropout 0</td><td>0.754</td><td>0.466</td><td>0.557</td><td>0.802</td></tr><tr><td>B: dropout 0.5</td><td>0.741</td><td>0.444</td><td>0.573</td><td>0.793</td></tr><tr><td>B: tanh</td><td>0.739</td><td>0.440</td><td>0.566</td><td>0.794</td></tr><tr><td>B: sigmoid</td><td>0.739</td><td>0.441</td><td>0.572</td><td>0.791</td></tr></tbody></table></div>
+<ul><li><b>Augmentation:</b> without it the training accuracy rises to 0.906 while validation falls to 0.753, so the model overfits.</li>
+<li><b>Class weights:</b> kappa stays about the same, but without them abnormal recall drops from 0.721 to 0.624.</li>
+<li><b>Head of the frozen model:</b> units, dropout and activation change little (kappa 0.438 to 0.466). We kept the base, which has the highest abnormal recall.</li>
+<li><b>Frozen or fine-tuned:</b> with the same head, epochs and seed, training conv5 raises kappa from 0.448 to 0.518. This is more than any change in the head.</li></ul>
+<figure><img src="../experiments/curves_model_c_ablation_base.png"><img src="../experiments/curves_model_c_ablation_no_aug.png"><figcaption>Fig. 5. Model C with augmentation (top) and without it (bottom). Without augmentation the two curves move apart.</figcaption></figure>
+<h3>D. Decision threshold</h3>
+<p>Because misses cost more, we looked at thresholds below 0.5. Our rule was the highest abnormal recall with a kappa at most 0.02 below the best one, and on Model C it gave 0.45. On the final model the mean kappa of the 3 seeds is 0.529 at 0.45 and 0.533 at 0.5, while abnormal recall rises from 0.660 to 0.688, so we kept 0.45.</p>
+<figure><img src="../experiments/eval/model_c/threshold_sweep.png"><figcaption>Fig. 6. Effect of the threshold for Model C on validation.</figcaption></figure>
+<h3>E. Final configuration</h3>
+<p>The final model is Model C with Dense(256, ReLU), dropout 0.3, augmentation, class weights, Adam with 1e-5, batch size 32 and at most 5 epochs. We trained it with 3 seeds (Table V). Seed 2025 had the best validation kappa and was selected before the test split was used.</p>
+<div class="t"><p class="cap">Table V. Final model on validation, threshold 0.45</p><table><thead><tr><th>Seed</th><th>Accuracy</th><th>Kappa</th><th>Abn. recall</th><th>Macro-F1</th><th>AUC</th></tr></thead><tbody>
+<tr><td>42</td><td>0.766</td><td>0.518</td><td>0.730</td><td>0.759</td><td>0.836</td></tr><tr><td>123</td><td>0.778</td><td>0.529</td><td>0.652</td><td>0.764</td><td>0.840</td></tr><tr><td><b>2025</b></td><td>0.782</td><td>0.540</td><td>0.680</td><td>0.770</td><td>0.838</td></tr><tr><td>mean</td><td>0.775</td><td>0.529</td><td>0.688</td><td>0.764</td><td>0.838</td></tr><tr><td>std</td><td>0.008</td><td>0.011</td><td>0.039</td><td>0.005</td><td>0.002</td></tr></tbody></table></div>
+<figure class="w"><img src="../experiments/curves_final_seed2025.png" style="width:80%"><figcaption>Fig. 7. Training curves of the final model (seed 2025).</figcaption></figure>
+<h2>V. Results and Error Analysis</h2>
+<h3>A. Comparison of the models</h3>
+<div class="t"><p class="cap">Table VI. Main models on validation, threshold 0.5</p><table><thead><tr><th>Model</th><th>Accuracy</th><th>Kappa</th><th>Abn. recall</th><th>Macro-F1</th><th>AUC</th></tr></thead><tbody>
+<tr><td>Majority class</td><td>0.594</td><td>0.000</td><td>0.000</td><td>0.373</td><td>0.500</td></tr><tr><td>Logistic (balanced)</td><td>0.535</td><td>0.058</td><td>0.504</td><td>0.527</td><td>0.541</td></tr><tr><td>A: custom CNN, 3 epochs</td><td>0.617</td><td>0.193</td><td>0.477</td><td>0.596</td><td>0.652</td></tr><tr><td>B: frozen ResNet-50</td><td>0.737</td><td>0.430</td><td>0.536</td><td>0.711</td><td>0.789</td></tr><tr><td>C: fine-tuned ResNet-50</td><td>0.776</td><td>0.524</td><td>0.651</td><td>0.761</td><td>0.826</td></tr></tbody></table></div>
+<p>The pretrained features give the biggest step. Model A was trained for only 3 epochs, so its numbers are not the limit of that architecture. The first Models B and C in this table used dropout 0.5, and C started from the trained B.</p>
+<figure><img src="../experiments/curves_model_a_custom_cnn.png"><figcaption>Fig. 8. Training curves of Model A. Both losses are still going down after 3 epochs.</figcaption></figure>
+<figure class="w"><img src="../experiments/body_part_comparison.png" style="width:92%"><figcaption>Fig. 9. Models A, B and C per body part on validation, threshold 0.5.</figcaption></figure>
+<p>Transfer learning helps on every body part (Fig. 9). Model A is close to chance on the hand, the forearm and the humerus.</p>
+<h3>B. Test split</h3>
+<div class="t"><p class="cap">Table VII. Test split (5,554 images)</p><table><thead><tr><th>Model</th><th>Accuracy</th><th>Kappa</th><th>Abn. recall</th><th>Macro-F1</th><th>AUC</th></tr></thead><tbody>
+<tr><td>Majority class</td><td>0.598</td><td>0.000</td><td>0.000</td><td>0.374</td><td>0.500</td></tr><tr><td>Logistic (unweighted)</td><td>0.584</td><td>0.062</td><td>0.248</td><td>0.511</td><td>0.549</td></tr><tr><td>Logistic (balanced)</td><td>0.541</td><td>0.068</td><td>0.505</td><td>0.532</td><td>0.548</td></tr><tr><td>B: frozen ResNet-50</td><td>0.727</td><td>0.402</td><td>0.511</td><td>0.696</td><td>0.778</td></tr><tr><td><b>Final model (0.45)</b></td><td><b>0.782</b></td><td><b>0.539</b></td><td><b>0.671</b></td><td><b>0.769</b></td><td><b>0.826</b></td></tr></tbody></table></div>
+<p>The final model has almost the same kappa on test (0.539) as on validation (0.540), so the choices were not overfitted to validation. For the normal class precision, recall and F1 are 0.795, 0.858 and 0.825, for the abnormal class 0.760, 0.671 and 0.713. It finds 1,497 of the 2,232 abnormal images and raises 473 false alarms. Model B finds 1,140 with 426 false alarms, but at threshold 0.5. Model A was not evaluated on test.</p>
+<p>Averaging the probabilities of all views of a study gives a study-level kappa of 0.591 and an abnormal recall of 0.691.</p>
+<figure><img style="width:49%" src="../experiments/eval_test/final_model/confusion_matrix.png"><img style="width:49%" src="../experiments/eval_test/final_model/roc_curve.png"><figcaption>Fig. 10. Confusion matrix and ROC curve of the final model on test.</figcaption></figure>
+<h3>C. Body parts</h3>
+<div class="t"><p class="cap">Table VIII. Final model per body part on test</p><table><thead><tr><th>Part</th><th>Images</th><th>Abn. recall</th><th>Normal recall</th><th>Kappa</th><th>AUC</th></tr></thead><tbody>
+<tr><td>Forearm</td><td>251</td><td>0.674</td><td>0.981</td><td>0.698</td><td>0.902</td></tr><tr><td>Wrist</td><td>1,536</td><td>0.713</td><td>0.881</td><td>0.604</td><td>0.856</td></tr><tr><td>Finger</td><td>771</td><td>0.725</td><td>0.815</td><td>0.540</td><td>0.825</td></tr><tr><td>Humerus</td><td>178</td><td>0.658</td><td>0.869</td><td>0.537</td><td>0.848</td></tr><tr><td>Elbow</td><td>738</td><td>0.527</td><td>0.952</td><td>0.504</td><td>0.825</td></tr><tr><td>Shoulder</td><td>1,239</td><td>0.749</td><td>0.710</td><td>0.459</td><td>0.785</td></tr><tr><td>Hand</td><td>841</td><td>0.468</td><td>0.906</td><td>0.408</td><td>0.767</td></tr></tbody></table></div>
+<p>The hand is the weakest part: more than half of the abnormal hands are missed. The shoulder is the opposite, 29% of the normal shoulders are flagged.</p>
+<h3>D. Error analysis</h3>
+<p>We looked at 40 test errors, the 20 most confident ones and 20 random ones, because the most confident ones alone do not show the typical mistake. The reasons in Table IX are our own reading of the images, not a radiologist's.</p>
+<div class="t"><p class="cap">Table IX. Reasons for 40 test errors</p><table><thead><tr><th>Reason</th><th>20 worst</th><th>20 random</th></tr></thead><tbody>
+<tr><td>Metal hardware</td><td>17</td><td>2</td></tr><tr><td>Cast or splint</td><td>2</td><td>0</td></tr><tr><td>Unusual view or exposure</td><td>1</td><td>4</td></tr><tr><td>Dark or low contrast film</td><td>0</td><td>7</td></tr><tr><td>Subtle finding, nothing obvious to us</td><td>0</td><td>5</td></tr><tr><td>False alarm, no visible reason</td><td>0</td><td>2</td></tr></tbody></table></div>
+<p><b>Most common confident mistake.</b> All 20 worst errors are false alarms with P &gt; 0.99, and 17 of them show plates, screws, wires or a prosthesis in studies labeled normal (Fig. 11). They come from only 11 studies. The model has learned that metal means abnormal. The random errors are different: 13 of 20 are missed abnormalities, mostly in dark films or with subtle findings (Fig. 12).</p>
+<p><b>Proposed fix.</b> Mark the training images that show hardware and train with a second output for it, so that the model can tell metal apart from an abnormal finding.</p>
+<figure class="w"><img src="../experiments/eval_test/errors_worst.png" style="width:63%"><figcaption>Fig. 11. The 20 most confident errors of the final model on test.</figcaption></figure>
+<figure class="w"><img src="../experiments/eval_test/errors_random.png" style="width:63%"><figcaption>Fig. 12. 20 random errors of the final model on test.</figcaption></figure>
+<h2>VI. Deployment</h2>
+<h3>A. Inference pipeline</h3>
+<p>The function <i>predict_single()</i> takes the path of one image, applies the same resizing and scaling as in training and returns the class and P(abnormal). The model is loaded once and kept in memory.</p>
+<h3>B. Demo</h3>
+<p>The demo is a Gradio [8] page that calls the same function. The user uploads an X-ray and gets the decision, the probability of both classes and the time it took. The threshold starts at 0.45 and can be changed with a slider. The page says that it is a course project and not a medical device. Fig. 13 shows it on our laptop without a GPU.</p>
+<figure><img src="demo_screenshot.png" style="width:74%"><figcaption>Fig. 13. The demo page with the final model and a sample X-ray from MURA.</figcaption></figure>
+<h3>C. Speed and size</h3>
+<p>The saved model is 210.7 MB. One prediction takes 135 ms (median of 50 runs) on a Colab T4 GPU, including reading and preprocessing the file.</p>
+<h2>VII. Limitations, Ethics and Future Work</h2>
+<h3>A. Limitations</h3>
+<ul><li>The model misses 33% of the abnormal images, so a "normal" answer must never be used to skip a reading.</li>
+<li>All images come from one source, and we did not test on other hospitals or on the official MURA validation set.</li>
+<li>Labels are per study. A view that shows nothing abnormal can still have the label "abnormal".</li>
+<li>Most sweeps and ablations have one seed, and the test result is for one trained model.</li>
+<li>Images are reduced to 224&times;224, so thin fracture lines can disappear.</li></ul>
+<h3>B. Ethics</h3>
+<p>This is a course project and not a diagnostic tool. If such a model were used, it should only change the order of the queue, and a radiologist should still read every study. Performance differs between body parts, so patients with hand injuries would profit less than others. MURA does not give us age or sex for the images, so we could not check the results for different patient groups. The data may only be used under the Stanford research agreement, and the repository does not contain the dataset.</p>
+<h3>C. Future work</h3>
+<ul><li>A second output for metal hardware, as proposed above.</li><li>Higher input resolution and contrast normalization for dark films.</li><li>A threshold per body part, chosen with enough data for the small parts.</li><li>Longer training of Model A, and a test on images from another hospital.</li></ul>
+<h2>VIII. Team Contributions</h2>
+<div class="t"><p class="cap">Table X. Roles in the team</p><table><thead><tr><th>Member</th><th style="text-align:left">Work</th></tr></thead><tbody style="text-align:left">
+<tr><td>Abdelrahman Bassem</td><td>Tech lead: repository, configs, training script, reviews, final configuration and 3 seeds</td></tr><tr><td>Ziad Khaled</td><td>Data pipeline, augmentation and class weight ablations</td></tr><tr><td>Abdelrahman Wael</td><td>Baselines and analysis, Model A</td></tr><tr><td>Youssef Elserafy</td><td>Models B and C, parameter counts, GradientTape step, head ablations</td></tr><tr><td>Ahmed Abdelaziz</td><td>Experiment logging, optimizer, learning rate and batch size sweeps</td></tr><tr><td>Abdelrahman Mohamed</td><td>Evaluation, threshold, test run, error analysis, inference and demo</td></tr></tbody></table></div>
+<h2>References</h2>
+<div class="ref">
+<p>[1] P. Rajpurkar et al., "MURA: Large dataset for abnormality detection in musculoskeletal radiographs," arXiv:1712.06957, 2017.</p>
+<p>[2] J. Cohen, "A coefficient of agreement for nominal scales," <i>Educational and Psychological Measurement</i>, vol. 20, no. 1, pp. 37&ndash;46, 1960.</p>
+<p>[3] K. He, X. Zhang, S. Ren, and J. Sun, "Deep residual learning for image recognition," in <i>Proc. CVPR</i>, 2016, pp. 770&ndash;778.</p>
+<p>[4] D. P. Kingma and J. Ba, "Adam: A method for stochastic optimization," in <i>Proc. ICLR</i>, 2015.</p>
+<p>[5] S. Ioffe and C. Szegedy, "Batch normalization: Accelerating deep network training by reducing internal covariate shift," in <i>Proc. ICML</i>, 2015, pp. 448&ndash;456.</p>
+<p>[6] N. Srivastava, G. Hinton, A. Krizhevsky, I. Sutskever, and R. Salakhutdinov, "Dropout: A simple way to prevent neural networks from overfitting," <i>JMLR</i>, vol. 15, pp. 1929&ndash;1958, 2014.</p>
+<p>[7] J. Deng et al., "ImageNet: A large-scale hierarchical image database," in <i>Proc. CVPR</i>, 2009, pp. 248&ndash;255.</p>
+<p>[8] A. Abid et al., "Gradio: Hassle-free sharing and testing of ML models in the wild," arXiv:1906.02569, 2019.</p>
+</div></div></body></html>
