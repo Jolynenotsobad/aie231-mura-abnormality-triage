@@ -107,18 +107,37 @@ code{font-family:"Courier New",monospace;font-size:7.3pt}
 <p><b>Proposed fix.</b> Mark the training images that show hardware and train with a second output for it, so that the model can tell metal apart from an abnormal finding.</p>
 <figure class="w"><img src="../experiments/eval_test/errors_worst.png" style="width:63%"><figcaption>Fig. 11. The 20 most confident errors of the final model on test.</figcaption></figure>
 <figure class="w"><img src="../experiments/eval_test/errors_random.png" style="width:63%"><figcaption>Fig. 12. 20 random errors of the final model on test.</figcaption></figure>
+<h3>E. External benchmark and second-dataset generalization</h3>
+<p>To test generalization beyond our internal split with zero retraining or threshold adjustment, we evaluated the frozen final model (threshold 0.45) on two untouched external cohorts: (1) the official MURA v1.1 validation benchmark (3,197 images, 1,199 studies, 783 disjoint patients, labeled by 3 board-certified radiologists) and (2) FracAtlas [9], a cross-hospital dataset of 4,083 musculoskeletal radiographs from three hospitals in Bangladesh (Table X, Fig. 13).</p>
+<div class="t"><p class="cap">Table X. External generalization of frozen final model (threshold 0.45)</p><table><thead><tr><th>Dataset</th><th>Images</th><th>Acc.</th><th>Recall</th><th>Kappa</th><th>AUC</th></tr></thead><tbody>
+<tr><td>MURA Internal Test</td><td>5,554</td><td>0.782</td><td>0.671</td><td>0.539</td><td>0.826</td></tr>
+<tr><td><b>MURA Official Valid</b></td><td><b>3,197</b></td><td><b>0.778</b></td><td><b>0.686</b></td><td><b>0.551</b></td><td><b>0.845</b></td></tr>
+<tr><td>FracAtlas (All)</td><td>4,083</td><td>0.694</td><td>0.402</td><td>0.130</td><td>0.628</td></tr>
+<tr><td>FracAtlas Upper Limb</td><td>1,639</td><td>0.611</td><td>0.364</td><td>0.065</td><td>0.547</td></tr>
+<tr><td>FracAtlas Lower Limb</td><td>2,468</td><td>0.746</td><td>0.460</td><td>0.160</td><td>0.683</td></tr>
+</tbody></table></div>
+<p>Performance holds and slightly improves on Stanford's 3-radiologist Official MURA Validation split (image kappa 0.551, study-level kappa 0.587, study AUC 0.862). In contrast, cross-hospital transfer to FracAtlas drops sharply (AUC 0.628, kappa 0.130) due to both scanner/JPEG domain shift and label-definition mismatch: MURA flags all abnormalities (40&ndash;48% positive), whereas FracAtlas labels bone fractures only (17.6% positive).</p>
+<figure class="w"><img src="../experiments/external_eval/external_generalization.png" style="width:94%"><figcaption>Fig. 13. Left: in-distribution vs. Official MURA Valid and FracAtlas generalization. Right: FracAtlas breakdown by anatomical region.</figcaption></figure>
 <h2>VI. Deployment</h2>
 <h3>A. Inference pipeline</h3>
-<p>The function <i>predict_single()</i> takes the path of one image, applies the same resizing and scaling as in training and returns the class and P(abnormal). The model is loaded once and kept in memory.</p>
-<h3>B. Demo</h3>
-<p>The demo is a Gradio [8] page that calls the same function. The user uploads an X-ray and gets the decision, the probability of both classes and the time it took. The threshold starts at 0.45 and can be changed with a slider. The page says that it is a course project and not a medical device. Fig. 13 shows it on our laptop without a GPU.</p>
-<figure><img src="demo_screenshot.png" style="width:74%"><figcaption>Fig. 13. The demo page with the final model and a sample X-ray from MURA.</figcaption></figure>
-<h3>C. Speed and size</h3>
-<p>The saved model is 210.7 MB. One prediction takes 135 ms (median of 50 runs) on a Colab T4 GPU, including reading and preprocessing the file.</p>
+<p>The function <i>predict_single()</i> takes the path of one image, applies the same resizing and scaling as in training and returns the class and P(abnormal). It supports both <i>.keras</i> and quantized <i>.tflite</i> models and caches the loaded model in memory.</p>
+<h3>B. Demo and public deployment</h3>
+<p>We provide a local Gradio [8] app (<i>app/app.py</i>) and a live public web demo hosted on Hugging Face Spaces (<i>huggingface.co/spaces/Jerich-o/mura-abnormality-triage</i>) running our quantized TFLite FP16 model directly in the browser via TensorFlow.js TFLite WebAssembly. The user uploads an X-ray, adjusts the decision threshold (default 0.45), and receives the decision, class probabilities, and latency alongside the non-diagnostic course disclaimer (Fig. 14).</p>
+<figure><img src="demo_screenshot.png" style="width:74%"><figcaption>Fig. 14. The demo page with the final model and a sample X-ray from MURA.</figcaption></figure>
+<h3>C. Model-size and speed optimization</h3>
+<p>The training checkpoint (<i>final_model.keras</i>) is 210.7 MB (135 ms median on a Colab T4 GPU, 184.8 ms on an RTX 4060 GPU) because it retains Adam optimizer state. Stripping optimizer state and exporting to TFLite FP32, FP16, and dynamic-range INT8 (Table XI, Fig. 15; verified on validation to keep the test split one-shot) cuts disk size up to 9.0&times; and runs 5.2&ndash;5.7&times; faster on CPU via XNNPACK with negligible metric drift.</p>
+<div class="t"><p class="cap">Table XI. Model optimization benchmark (val, n=5,477, thr=0.45)</p><table><thead><tr><th>Variant</th><th>Size (MB)</th><th>Latency</th><th>Kappa</th><th>AUC</th></tr></thead><tbody>
+<tr><td>Keras Original (GPU)</td><td>210.7</td><td>184.8 ms</td><td>0.541</td><td>0.838</td></tr>
+<tr><td>Keras Infer-Only (GPU)</td><td>92.6</td><td>204.3 ms</td><td>0.541</td><td>0.838</td></tr>
+<tr><td>TFLite FP32 (CPU)</td><td>91.7</td><td>32.3 ms</td><td>0.539</td><td>0.838</td></tr>
+<tr><td><b>TFLite FP16 (CPU)</b></td><td><b>45.9</b></td><td><b>32.9 ms</b></td><td><b>0.540</b></td><td><b>0.838</b></td></tr>
+<tr><td>TFLite INT8 (CPU)</td><td>23.4</td><td>35.8 ms</td><td>0.537</td><td>0.840</td></tr>
+</tbody></table></div>
+<figure class="w"><img src="../experiments/optimization_benchmark.png" style="width:94%"><figcaption>Fig. 15. Disk size reduction, single-image inference latency (Keras GPU vs. TFLite XNNPACK CPU), and validation metric retention.</figcaption></figure>
 <h2>VII. Limitations, Ethics and Future Work</h2>
 <h3>A. Limitations</h3>
 <ul><li>The model misses 33% of the abnormal images, so a "normal" answer must never be used to skip a reading.</li>
-<li>All images come from one source, and we did not test on other hospitals or on the official MURA validation set.</li>
+<li>Cross-hospital testing on FracAtlas [9] shows substantial domain shift (AUC 0.628), confirming that site-specific calibration is required before use outside Stanford MURA.</li>
 <li>Labels are per study. A view that shows nothing abnormal can still have the label "abnormal".</li>
 <li>Most sweeps and ablations have one seed, and the test result is for one trained model.</li>
 <li>Images are reduced to 224&times;224, so thin fracture lines can disappear.</li></ul>
@@ -128,7 +147,7 @@ code{font-family:"Courier New",monospace;font-size:7.3pt}
 <ul><li>A second output for metal hardware, as proposed above.</li><li>Higher input resolution and contrast normalization for dark films.</li><li>A threshold per body part, chosen with enough data for the small parts.</li><li>Longer training of Model A, and a test on images from another hospital.</li></ul>
 <h3>D. Use of AI coding assistants</h3>
 <p>In accordance with course guidelines, AI coding assistants were used as a development aid for boilerplate scaffolding (repository layout, unit-test templates, CLI argument wiring, and HTML/CSS report formatting) and pull-request review checks. All experimental design choices, training runs, metric verification, manual error categorization, and final decisions were executed and verified by the team.</p>
-<div class="t w"><h2>VIII. Team Contributions</h2><p class="cap">Table X. Team contributions, key files, and experiments run</p><table><thead><tr><th>Member</th><th style="text-align:left">Work package</th><th style="text-align:left">Key files</th><th style="text-align:left">Experiments run</th></tr></thead><tbody style="text-align:left">
+<div class="t w"><h2>VIII. Team Contributions</h2><p class="cap">Table XII. Team contributions, key files, and experiments run</p><table><thead><tr><th>Member</th><th style="text-align:left">Work package</th><th style="text-align:left">Key files</th><th style="text-align:left">Experiments run</th></tr></thead><tbody style="text-align:left">
 <tr><td>Abdelrahman Bassem</td><td>Tech lead: problem framing, configs, training CLI, PR reviews, final freeze</td><td><code>configs/base.yaml</code>, <code>exp_final.yaml</code>, <code>src/train.py</code>, <code>README.md</code></td><td>Final 3-seed runs (42, 123, 2025); RTX 4060 sweep &amp; Model A execution support</td></tr><tr><td>Ziad Khaled</td><td>Data engineering: cleaning, patient-grouped splits, leakage tests, augmentation</td><td><code>src/data.py</code>, <code>data/download_mura.py</code>, <code>tests/test_leakage.py</code></td><td>Model C augmentation and class-weight ablations (3 equal-epoch runs)</td></tr><tr><td>Abdelrahman Wael</td><td>Exploratory analysis, trivial &amp; logistic baselines, Model A architecture</td><td><code>notebooks/01_eda.ipynb</code>, <code>src/models.py</code> (Model A), <code>src/body_part_analysis.py</code></td><td>Majority &amp; logistic baselines, Model A (3 epochs), 7-body-part validation breakdown</td></tr><tr><td>Youssef Elserafy</td><td>Model architecture, hand parameter counts, manual GradientTape step</td><td><code>src/models.py</code> (Models B/C), <code>src/param_count.py</code>, <code>src/gradient_tape_step.py</code></td><td>Models B &amp; C, 6 frozen-head ablations (units, dropout, activation), GradientTape check</td></tr><tr><td>Ahmed Abdelaziz</td><td>Experiment tracking, CSV logger, learning-curve plots, sweep setup</td><td><code>src/logger.py</code>, <code>notebooks/colab_role5_sweeps.ipynb</code>, <code>tests/test_logger.py</code></td><td>Model A optimizer, learning-rate, and batch-size sweeps (7 runs)</td></tr><tr><td>Abdelrahman Mohamed</td><td>Evaluation, threshold tuning, test run, error analysis, demo, report &amp; slides</td><td><code>src/evaluate.py</code>, <code>src/predict.py</code>, <code>app/app.py</code>, <code>report/report.html</code></td><td>Threshold sweep (0.45), locked test evaluation, 40-error inspection, latency benchmark</td></tr></tbody></table></div>
 <h2>References</h2>
 <div class="ref">
@@ -140,4 +159,5 @@ code{font-family:"Courier New",monospace;font-size:7.3pt}
 <p>[6] N. Srivastava, G. Hinton, A. Krizhevsky, I. Sutskever, and R. Salakhutdinov, "Dropout: A simple way to prevent neural networks from overfitting," <i>JMLR</i>, vol. 15, pp. 1929&ndash;1958, 2014.</p>
 <p>[7] J. Deng et al., "ImageNet: A large-scale hierarchical image database," in <i>Proc. CVPR</i>, 2009, pp. 248&ndash;255.</p>
 <p>[8] A. Abid et al., "Gradio: Hassle-free sharing and testing of ML models in the wild," arXiv:1906.02569, 2019.</p>
+<p>[9] I. Abedeen et al., "FracAtlas: A dataset for fracture classification, localization and segmentation of musculoskeletal radiographs," <i>Scientific Data</i>, vol. 10, no. 521, 2023.</p>
 </div></div></body></html>

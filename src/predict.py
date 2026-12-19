@@ -28,14 +28,36 @@ DEFAULT_RESCALE = 1.0 / 255.0
 _models = {}
 
 
+class _TFLiteModel:
+    """Thin wrapper giving a TFLite interpreter the same .predict() API as Keras."""
+
+    def __init__(self, model_path: str, num_threads: int = 4) -> None:
+        import tensorflow as tf
+
+        self._interpreter = tf.lite.Interpreter(model_path=model_path, num_threads=num_threads)
+        self._interpreter.allocate_tensors()
+        self._in_det = self._interpreter.get_input_details()[0]
+        self._out_det = self._interpreter.get_output_details()[0]
+
+    def predict(self, x, verbose: int = 0) -> np.ndarray:
+        arr = x.numpy() if hasattr(x, "numpy") else np.asarray(x)
+        arr = arr.astype(self._in_det["dtype"], copy=False)
+        self._interpreter.set_tensor(self._in_det["index"], arr)
+        self._interpreter.invoke()
+        return np.asarray(self._interpreter.get_tensor(self._out_det["index"]))
+
+
 def load_model(model_path: str):
-    """Load a saved .keras model once and reuse it."""
+    """Load a saved .keras or .tflite model once and reuse it."""
     import tensorflow as tf
 
     if model_path not in _models:
         if not os.path.isfile(model_path):
             raise FileNotFoundError(f"model not found: {model_path}")
-        _models[model_path] = tf.keras.models.load_model(model_path, compile=False)
+        if model_path.lower().endswith(".tflite"):
+            _models[model_path] = _TFLiteModel(model_path)
+        else:
+            _models[model_path] = tf.keras.models.load_model(model_path, compile=False)
     return _models[model_path]
 
 

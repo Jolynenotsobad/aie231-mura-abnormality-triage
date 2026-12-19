@@ -29,8 +29,10 @@ data/*.zip
 # Saved models (large binary files)
 models/*.h5
 models/*.keras
+models/*.tflite
 models/*.pkl
 models/saved_model/
+models/optimized/
 
 # OS
 .DS_Store

@@ -66,7 +66,12 @@ def build_app(model_path: str, config_path: str = "configs/base.yaml", threshold
             with gr.Column():
                 text = gr.Markdown()
                 # no heading: it shows the bigger probability, not the decision at the threshold
-                probs = gr.Label(label="Probabilities", show_heading=False)
+                import inspect
+
+                label_kwargs = {"label": "Probabilities"}
+                if "show_heading" in inspect.signature(gr.Label.__init__).parameters:
+                    label_kwargs["show_heading"] = False
+                probs = gr.Label(**label_kwargs)
         gr.Markdown(NOTE)
         button.click(make_predict_fn(model_path, config_path), inputs=[image, thr], outputs=[text, probs])
     return demo

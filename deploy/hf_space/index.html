@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MURA Abnormality Triage — AIE231 Demo</title>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-tflite@0.0.1-alpha.10/dist/tf-tflite.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f172a; --card: #1e293b; --border: #334155;
+      --text: #f1f5f9; --muted: #94a3b8; --accent: #38bdf8;
+      --danger: #f97316; --ok: #22c55e;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg); color: var(--text); padding: 28px 18px;
+    }
+    .wrap { max-width: 920px; margin: 0 auto; }
+    h1 { margin: 0 0 6px; font-size: 1.75rem; }
+    .sub { color: var(--muted); margin: 0 0 22px; font-size: 0.95rem; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+    @media (max-width: 740px) { .grid { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 12px; padding: 18px;
+    }
+    .drop {
+      border: 2px dashed var(--border); border-radius: 10px;
+      padding: 18px; text-align: center; cursor: pointer;
+      transition: border-color .15s;
+    }
+    .drop:hover { border-color: var(--accent); }
+    #preview {
+      max-width: 100%; max-height: 300px; border-radius: 8px;
+      display: none; margin: 12px auto 0; background: #000;
+    }
+    .row { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; }
+    input[type="range"] { width: 100%; margin: 8px 0 4px; accent-color: var(--danger); }
+    .hint { color: var(--muted); font-size: 0.82rem; }
+    button {
+      width: 100%; margin-top: 14px; padding: 11px 16px; border: 0;
+      border-radius: 8px; font-size: 1rem; font-weight: 600;
+      background: var(--danger); color: #fff; cursor: pointer;
+    }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .badge {
+      display: inline-block; padding: 6px 14px; border-radius: 999px;
+      font-weight: 700; font-size: 1.15rem; margin-bottom: 10px;
+    }
+    .badge.abn { background: rgba(249,115,22,.2); color: #fb923c; border: 1px solid #f97316; }
+    .badge.nor { background: rgba(34,197,94,.2); color: #4ade80; border: 1px solid #22c55e; }
+    .meta { color: var(--muted); font-size: 0.9rem; margin-bottom: 16px; }
+    .bar-wrap { margin-bottom: 12px; }
+    .bar-head { display: flex; justify-content: space-between; font-size: 0.9rem; margin-bottom: 4px; }
+    .bar-bg { height: 10px; background: #0f172a; border-radius: 6px; overflow: hidden; }
+    .bar-fill { height: 100%; transition: width .2s; }
+    .status {
+      margin-bottom: 16px; padding: 10px 14px; border-radius: 8px;
+      background: #0f172a; border: 1px solid var(--border);
+      font-size: 0.88rem; color: var(--accent);
+    }
+    .disclaimer {
+      margin-top: 20px; padding: 12px 14px; border-radius: 8px;
+      background: rgba(249,115,22,.08); border: 1px solid rgba(249,115,22,.35);
+      color: #fed7aa; font-size: 0.85rem; line-height: 1.45;
+    }
+    a { color: var(--accent); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>MURA Abnormality Triage</h1>
+    <p class="sub">
+      Upload an upper-limb musculoskeletal X-ray (elbow, finger, forearm, hand, humerus, shoulder, or wrist).
+      Powered by our fine-tuned ResNet-50 quantized to <b>TFLite FP16 (45.9 MB)</b> running directly in your browser.
+    </p>
+    <div id="status" class="status">Loading TFLite FP16 model (45.9 MB, cached by browser after first load)...</div>
+
+    <div class="grid">
+      <div class="card">
+        <label class="drop" for="fileInput">
+          <div><b>Click to upload an X-ray image</b> (PNG / JPG)</div>
+          <div class="hint" style="margin-top:4px;">Preprocessed identically to training: 224&times;224 RGB scaled to [0, 1]</div>
+          <input id="fileInput" type="file" accept="image/*" style="display:none" />
+          <img id="preview" alt="Uploaded X-ray preview" />
+        </label>
+
+        <div class="row">
+          <label for="thr"><b>Decision threshold</b></label>
+          <span id="thrVal" style="font-weight:600;">0.45</span>
+        </div>
+        <input id="thr" type="range" min="0.05" max="0.95" step="0.05" value="0.45" />
+        <div class="hint">Lower = catches more abnormal studies but raises more false alarms (frozen validation threshold: 0.45).</div>
+
+        <button id="predictBtn" disabled>Predict</button>
+      </div>
+
+      <div class="card">
+        <div id="resultBox">
+          <p class="hint">Upload an X-ray and click <b>Predict</b> to see the triage decision and class probabilities.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="disclaimer">
+      <b>Course project demo (AIE231 — Alamein International University).</b>
+      Not a medical device; do not use for clinical diagnosis.
+      Source code, evaluation metrics, and IEEE report:
+      <a href="https://github.com/Jolynenotsobad/aie231-mura-abnormality-triage" target="_blank" rel="noopener">GitHub Repository</a>.
+    </div>
+  </div>
+
+  <script>
+    const statusEl = document.getElementById("status");
+    const fileInput = document.getElementById("fileInput");
+    const preview = document.getElementById("preview");
+    const thrSlider = document.getElementById("thr");
+    const thrVal = document.getElementById("thrVal");
+    const predictBtn = document.getElementById("predictBtn");
+    const resultBox = document.getElementById("resultBox");
+
+    let tfliteModel = null;
+    let lastProb = null;
+    let lastMs = null;
+
+    tflite.setWasmPath("https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-tflite@0.0.1-alpha.10/dist/");
+
+    async function initModel() {
+      try {
+        const t0 = performance.now();
+        tfliteModel = await tflite.loadTFLiteModel("./final_model_fp16.tflite");
+        const sec = ((performance.now() - t0) / 1000).toFixed(1);
+        statusEl.textContent = `Model ready (TFLite FP16 loaded in ${sec}s). Upload an X-ray to run triage inference.`;
+        if (preview.src && preview.style.display === "block") predictBtn.disabled = false;
+      } catch (err) {
+        statusEl.style.color = "#fb923c";
+        statusEl.textContent = "Failed to load TFLite model: " + err.message;
+      }
+    }
+
+    function renderResult(prob, ms) {
+      const thr = parseFloat(thrSlider.value);
+      const isAbn = prob >= thr;
+      const cls = isAbn ? "Abnormal" : "Normal";
+      const abnPct = (prob * 100).toFixed(1);
+      const norPct = ((1 - prob) * 100).toFixed(1);
+
+      resultBox.innerHTML = `
+        <div class="badge ${isAbn ? "abn" : "nor"}">${cls}</div>
+        <div class="meta">P(abnormal) = <b>${prob.toFixed(3)}</b> &middot; threshold = <b>${thr.toFixed(2)}</b> &middot; time = <b>${Math.round(ms)} ms</b></div>
+        <div class="bar-wrap">
+          <div class="bar-head"><span>Abnormal</span><span>${abnPct}%</span></div>
+          <div class="bar-bg"><div class="bar-fill" style="width:${abnPct}%;background:#f97316;"></div></div>
+        </div>
+        <div class="bar-wrap">
+          <div class="bar-head"><span>Normal</span><span>${norPct}%</span></div>
+          <div class="bar-bg"><div class="bar-fill" style="width:${norPct}%;background:#22c55e;"></div></div>
+        </div>
+      `;
+    }
+
+    thrSlider.addEventListener("input", () => {
+      thrVal.textContent = parseFloat(thrSlider.value).toFixed(2);
+      if (lastProb !== null) renderResult(lastProb, lastMs);
+    });
+
+    fileInput.addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const url = URL.createObjectURL(file);
+      preview.src = url;
+      preview.style.display = "block";
+      lastProb = null;
+      if (tfliteModel) predictBtn.disabled = false;
+    });
+
+    predictBtn.addEventListener("click", async () => {
+      if (!tfliteModel || !preview.src) return;
+      predictBtn.disabled = true;
+      predictBtn.textContent = "Running inference...";
+      try {
+        const t0 = performance.now();
+        const prob = tf.tidy(() => {
+          const img = tf.browser.fromPixels(preview, 3);
+          const resized = tf.image.resizeBilinear(img, [224, 224]).toFloat().div(255.0).expandDims(0);
+          const out = tfliteModel.predict(resized);
+          return out.dataSync()[0];
+        });
+        const ms = performance.now() - t0;
+        lastProb = prob;
+        lastMs = ms;
+        renderResult(prob, ms);
+      } catch (err) {
+        resultBox.innerHTML = `<p style="color:#fb923c;">Inference error: ${err.message}</p>`;
+      } finally {
+        predictBtn.disabled = false;
+        predictBtn.textContent = "Predict";
+      }
+    });
+
+    initModel();
+  </script>
+</body>
+</html>
