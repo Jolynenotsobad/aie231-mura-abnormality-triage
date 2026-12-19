@@ -4,7 +4,7 @@
 
 > AIE231 — Neural Networks Course Project  
 > Alamein International University · Faculty of Computer Science & Engineering  
-> **Deliverables:** [Technical Report (PDF)](report/report.pdf) · [Presentation Slides (PDF)](report/slides.pdf) · [EDA Notebook](notebooks/01_eda.ipynb) · [Results & Error Analysis Notebook](notebooks/02_results.ipynb) · [Final Weights (`v1.0` Release)](https://github.com/Jolynenotsobad/aie231-mura-abnormality-triage/releases/tag/v1.0)
+> **Deliverables:** [Live Public Demo (HF Spaces)](https://huggingface.co/spaces/Jerich-o/mura-abnormality-triage) · [Technical Report (PDF)](report/report.pdf) · [Presentation Slides (PDF)](report/slides.pdf) · [EDA Notebook](notebooks/01_eda.ipynb) · [Results Notebook](notebooks/02_results.ipynb) · [Final Weights (`v1.0` Release)](https://github.com/Jolynenotsobad/aie231-mura-abnormality-triage/releases/tag/v1.0)
 
 ---
 
@@ -71,6 +71,41 @@ Internal patient-grouped stratified splits on cleaned `train` (`36,804` images a
 | **Mean $\pm$ Std (3 seeds)** | **0.45** | **0.7754 $\pm$ 0.0081** | **0.6875 $\pm$ 0.0394** | **0.7641 $\pm$ 0.0054** | **0.5290 $\pm$ 0.0110** | **0.8381 $\pm$ 0.0020** | **0.5800 $\pm$ 0.0206** |
 
 > Full hyperparameter sweeps (`experiments/tuning_summary.csv`), ablations (`experiments/ablation_notes.md`), and per-body-part breakdowns (`experiments/body_part_breakdown.csv`) are documented in [report/report.pdf](report/report.pdf) and [notebooks/02_results.ipynb](notebooks/02_results.ipynb).
+
+---
+
+## Bonus Extensions
+
+### 1. Deployed Public Demo (Hugging Face Spaces)
+- **Live URL:** [https://huggingface.co/spaces/Jerich-o/mura-abnormality-triage](https://huggingface.co/spaces/Jerich-o/mura-abnormality-triage)
+- Runs the quantized **TFLite FP16** (`45.9 MB`) model directly in the browser via TensorFlow.js TFLite WebAssembly (`deploy/hf_space/index.html`, applying the same `224×224` RGB `[0, 1]` preprocessing as `src/predict.py`). Local Gradio inference runs through `src/predict.py` and `app/app.py`.
+
+### 2. Model-Size & Inference-Speed Optimization (`src/optimize_model.py`)
+Evaluated on the validation split (`n = 5,477`, `threshold = 0.45`, keeping the internal test split strictly one-shot) with 50 warmed-up single-image timing runs (`experiments/optimization_benchmark.csv`):
+
+| Variant | Size (MB) | Compression | Runtime | Median Latency | Speedup | Cohen's $\kappa$ | Abn. Recall | ROC-AUC |
+|---|---:|---:|---|---:|---:|---:|---:|---:|
+| `Keras Original` (`final_model.keras`) | 210.72 | 1.0× | GPU (RTX 4060) | 184.8 ms | 1.0× | 0.5405 | 0.6805 | 0.8380 |
+| `Keras Infer-Only` (`include_optimizer=False`) | 92.61 | 2.3× | GPU (RTX 4060) | 204.3 ms | 0.9× | 0.5405 | 0.6805 | 0.8380 |
+| `TFLite FP32` | 91.66 | 2.3× | CPU (XNNPACK) | **32.3 ms** | **5.7×** | 0.5394 | 0.6800 | 0.8380 |
+| **`TFLite FP16` (deployed)** | **45.91** | **4.6×** | CPU (XNNPACK) | **32.9 ms** | **5.6×** | **0.5398** | **0.6782** | **0.8380** |
+| `TFLite INT8` (dynamic range) | **23.36** | **9.0×** | CPU (XNNPACK) | 35.8 ms | 5.2× | 0.5373 | 0.6827 | 0.8395 |
+
+### 3. External Benchmark & Second-Dataset Generalization (`src/external_eval.py`)
+Frozen `final_model.keras` (`threshold = 0.45`, zero retraining or re-tuning; `experiments/external_eval/external_summary.csv`):
+
+| Dataset | Images | Pos. Rate | Accuracy | Normal Recall | Abn. / Frac. Recall | Macro-F1 | Cohen's $\kappa$ | ROC-AUC |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| MURA Internal Test (reference) | 5,554 | 40.2% | 0.7825 | 0.8576 | 0.6707 | 0.7688 | 0.5387 | 0.8259 |
+| **MURA Official Valid** (783 disjoint patients) | 3,197 | 47.9% | **0.7776** | 0.8614 | **0.6863** | 0.7743 | **0.5514** *(study: 0.5869)* | **0.8454** *(study: 0.8617)* |
+| **FracAtlas (All)** (3 hospitals, Bangladesh) | 4,083 | 17.6% | 0.6936 | 0.7559 | 0.4019 | 0.5593 | 0.1301 | 0.6275 |
+| FracAtlas Upper Limb (`hand` + `shoulder`) | 1,639 | 27.5% | 0.6107 | 0.7040 | 0.3644 | 0.5318 | 0.0654 | 0.5474 |
+| FracAtlas Lower Limb (`leg` + `hip`, OOD) | 2,468 | 11.3% | 0.7455 | 0.7817 | 0.4604 | 0.5673 | 0.1598 | 0.6827 |
+
+- The model transfers cleanly to Stanford's untouched **Official MURA Validation** split ($\kappa = 0.5514$, study $\kappa = 0.5869$, AUC $= 0.8454$), while testing on **FracAtlas** (Abedeen et al., *Scientific Data* 2023) quantifies real cross-hospital domain shift (different scanners/JPEG compression + fracture-only labels vs. MURA's all-abnormality labels).
+
+### 4. Unit Tests & Continuous Integration
+- **10 pytest modules** in `tests/` (data leakage, models, logger, threshold/app, optimization/TFLite, and external evaluation) run automatically on every push and PR via `.github/workflows/tests.yml`.
 
 ---
 
