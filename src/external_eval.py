@@ -5,7 +5,7 @@ Evaluates the frozen final model (``models/final_model.keras`` at the frozen
 operating threshold ``0.45``) with zero retraining or threshold re-tuning on:
 
   1. Official MURA v1.1 Validation Benchmark (``valid/``, 3,197 images, 1,199 studies,
-     783 disjoint patients, 3-radiologist consensus ground truth).
+     783 disjoint patients, untouched during training and model selection).
   2. FracAtlas (Abedeen et al., Scientific Data 2023; 4,083 musculoskeletal X-rays
      collected from 3 hospitals in Bangladesh) — testing true cross-hospital,
      cross-country generalization across upper-limb (hand, shoulder) and

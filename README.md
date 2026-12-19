@@ -78,7 +78,7 @@ Internal patient-grouped stratified splits on cleaned `train` (`36,804` images a
 
 ### 1. Deployed Public Demo (Hugging Face Spaces)
 - **Live URL:** [https://huggingface.co/spaces/Jerich-o/mura-abnormality-triage](https://huggingface.co/spaces/Jerich-o/mura-abnormality-triage)
-- Serves the quantized **TFLite FP16** (`45.9 MB`) model through the shared `src/predict.py` and `app/app.py` inference pipeline on CPU (deployment bundle in `deploy/hf_space/`).
+- Runs the quantized **TFLite FP16** (`45.9 MB`) model directly in the browser via TensorFlow.js TFLite WebAssembly (`deploy/hf_space/index.html`, applying the same `224×224` RGB `[0, 1]` preprocessing as `src/predict.py`). Local Gradio inference runs through `src/predict.py` and `app/app.py`.
 
 ### 2. Model-Size & Inference-Speed Optimization (`src/optimize_model.py`)
 Evaluated on the validation split (`n = 5,477`, `threshold = 0.45`, keeping the internal test split strictly one-shot) with 50 warmed-up single-image timing runs (`experiments/optimization_benchmark.csv`):
@@ -97,12 +97,12 @@ Frozen `final_model.keras` (`threshold = 0.45`, zero retraining or re-tuning; `e
 | Dataset | Images | Pos. Rate | Accuracy | Normal Recall | Abn. / Frac. Recall | Macro-F1 | Cohen's $\kappa$ | ROC-AUC |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | MURA Internal Test (reference) | 5,554 | 40.2% | 0.7825 | 0.8576 | 0.6707 | 0.7688 | 0.5387 | 0.8259 |
-| **MURA Official Valid** (3-radiologist consensus) | 3,197 | 47.9% | **0.7776** | 0.8614 | **0.6863** | 0.7743 | **0.5514** *(study: 0.5869)* | **0.8454** *(study: 0.8617)* |
+| **MURA Official Valid** (783 disjoint patients) | 3,197 | 47.9% | **0.7776** | 0.8614 | **0.6863** | 0.7743 | **0.5514** *(study: 0.5869)* | **0.8454** *(study: 0.8617)* |
 | **FracAtlas (All)** (3 hospitals, Bangladesh) | 4,083 | 17.6% | 0.6936 | 0.7559 | 0.4019 | 0.5593 | 0.1301 | 0.6275 |
 | FracAtlas Upper Limb (`hand` + `shoulder`) | 1,639 | 27.5% | 0.6107 | 0.7040 | 0.3644 | 0.5318 | 0.0654 | 0.5474 |
 | FracAtlas Lower Limb (`leg` + `hip`, OOD) | 2,468 | 11.3% | 0.7455 | 0.7817 | 0.4604 | 0.5673 | 0.1598 | 0.6827 |
 
-- The model transfers cleanly to Stanford's untouched 3-radiologist **Official MURA Validation** split ($\kappa = 0.5514$, study $\kappa = 0.5869$, AUC $= 0.8454$), while testing on **FracAtlas** (Abedeen et al., *Scientific Data* 2023) quantifies real cross-hospital domain shift (different scanners/JPEG compression + fracture-only labels vs. MURA's all-abnormality labels).
+- The model transfers cleanly to Stanford's untouched **Official MURA Validation** split ($\kappa = 0.5514$, study $\kappa = 0.5869$, AUC $= 0.8454$), while testing on **FracAtlas** (Abedeen et al., *Scientific Data* 2023) quantifies real cross-hospital domain shift (different scanners/JPEG compression + fracture-only labels vs. MURA's all-abnormality labels).
 
 ### 4. Unit Tests & Continuous Integration
 - **10 pytest modules** in `tests/` (data leakage, models, logger, threshold/app, optimization/TFLite, and external evaluation) run automatically on every push and PR via `.github/workflows/tests.yml`.
